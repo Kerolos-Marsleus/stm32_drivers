@@ -1,6 +1,7 @@
 #ifndef SPI_H
 #define SPI_H
 #include "gpio.h"
+#include "spi_cfg.h"
 typedef enum
 {
     SPI_CH_1 = 0,
@@ -113,5 +114,5 @@ typedef enum
 } SPI_errCode_t;
 
 SPI_errCode_t SPI_enuInit(void);
-
+SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData); // blocking
 #endif /* SPI_H */

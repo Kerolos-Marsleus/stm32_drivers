@@ -197,3 +197,35 @@ SPI_errCode_t SPI_enuInit(void)
 
     return error;
 }
+
+SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData)
+{
+    SPI_errCode_t error = SPI_OK;
+    SPI_ch_t      ch    = SPI_CH_1;
+
+    if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else if (rxData == NULL)
+    {
+        error = SPI_NULLPTR;
+    }
+    else
+    {
+        ch = SPI_cfg[id].channel;
+
+        while ((((uint32_t)SPI_base[ch]->SR >> SPI_SR_TXE_POS) & 0x1U) == 0U)
+        {
+            /* wait */
+        }
+        SPI_base[ch]->DR = txData;
+        while ((((uint32_t)SPI_base[ch]->SR >> SPI_SR_RXNE_POS) & 0x1U) == 0U)
+        {
+            /*wait*/
+        }
+        *rxData = (uint16_t)SPI_base[ch]->DR;
+    }
+
+    return error;
+}

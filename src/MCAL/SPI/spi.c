@@ -1,12 +1,26 @@
 #include "spi.h"
+#include "nvic.h"
 #include "rcc.h"
 #include "spi_cfg.h"
 #include "spi_priv.h"
 #include <stddef.h>
 
 static SPI_errCode_t SPI_enuCheckCfg(const SPI_cfg_t *cfg);
+static void          SPI_vIrqHandler(SPI_ch_t ch);
 
 extern const SPI_cfg_t SPI_cfg[SPI_COUNT];
+
+typedef struct
+{
+    const uint8_t    *txBuf;
+    uint8_t          *rxBuf;
+    uint16_t          len;
+    volatile uint16_t idx;
+    volatile uint8_t  busy;
+    SPI_cbf_t         cbf;
+} SPI_xfer_t;
+
+static SPI_xfer_t SPI_xfer[SPI_CH_COUNT];
 
 static const RCC_periph_t SPI_rccPeriph[SPI_CH_COUNT] = {
     [SPI_CH_1] = RCC_SPI1,
@@ -27,6 +41,13 @@ static SPI_reg_t *const SPI_base[SPI_CH_COUNT] = {
     [SPI_CH_2] = (SPI_reg_t *)SPI_SPI2_BASE,
     [SPI_CH_3] = (SPI_reg_t *)SPI_SPI3_BASE,
     [SPI_CH_4] = (SPI_reg_t *)SPI_SPI4_BASE,
+};
+
+static const NVIC_irq_t SPI_irq[SPI_CH_COUNT] = {
+    [SPI_CH_1] = NVIC_IRQ_SPI1,
+    [SPI_CH_2] = NVIC_IRQ_SPI2,
+    [SPI_CH_3] = NVIC_IRQ_SPI3,
+    [SPI_CH_4] = NVIC_IRQ_SPI4,
 };
 
 static SPI_errCode_t SPI_enuCheckCfg(const SPI_cfg_t *cfg)
@@ -192,6 +213,10 @@ SPI_errCode_t SPI_enuInit(void)
         if (error == SPI_OK)
         {
             SPI_base[ch]->CR1 |= SPI_CR1_SPE_MASK;
+            if (NVIC_enuEnableIRQ(SPI_irq[ch]) != NVIC_OK)
+            {
+                error = SPI_NVIC_ERROR;
+            }
         }
     }
 
@@ -228,4 +253,98 @@ SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData
     }
 
     return error;
+}
+
+SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
+                                   SPI_cbf_t cbf)
+{
+    SPI_errCode_t error = SPI_OK;
+    SPI_ch_t      ch    = SPI_CH_1;
+
+    if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else if ((txBuf == NULL) && (rxBuf == NULL))
+    {
+        error = SPI_NULLPTR; /* nothing to send and nothing to keep */
+    }
+    else if (len == 0U)
+    {
+        error = SPI_ZERO_LENGTH;
+    }
+    else
+    {
+        ch = SPI_cfg[id].channel;
+
+        if (SPI_xfer[ch].busy != 0U)
+        {
+            error = SPI_BUSY;
+        }
+        else
+        {
+            SPI_xfer[ch].busy  = 1U;
+            SPI_xfer[ch].cbf   = cbf;
+            SPI_xfer[ch].idx   = 0U;
+            SPI_xfer[ch].len   = len;
+            SPI_xfer[ch].rxBuf = rxBuf;
+            SPI_xfer[ch].txBuf = txBuf;
+
+            /* 2. enable RXNEIE                                                      */
+            SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK;
+
+            /* 3. write the first byte (txBuf[0], or 0xFF if txBuf == NULL)          */
+            SPI_base[ch]->DR = ((txBuf != NULL) ? txBuf[0] : SPI_DUMMY_BYTE);
+        }
+    }
+
+    return error;
+}
+
+static void SPI_vIrqHandler(SPI_ch_t ch)
+{
+    if (((SPI_base[ch]->SR & SPI_SR_RXNE_MASK) != 0U) &&
+        ((SPI_base[ch]->CR2 & SPI_CR2_RXNEIE_MASK) != 0))
+    {
+        /* reading dr will clear the RXNE*/
+        uint8_t rxByte = (uint8_t)SPI_base[ch]->DR;
+        if (SPI_xfer[ch].rxBuf != NULL)
+        {
+            SPI_xfer[ch].rxBuf[SPI_xfer[ch].idx] = rxByte;
+        }
+        SPI_xfer[ch].idx++;
+
+        // transfer again
+        if (SPI_xfer[ch].idx < SPI_xfer[ch].len)
+        {
+            SPI_base[ch]->DR = (SPI_xfer[ch].txBuf != NULL) ? SPI_xfer[ch].txBuf[SPI_xfer[ch].idx]
+                                                            : SPI_DUMMY_BYTE;
+        }
+        else
+        {
+            SPI_base[ch]->CR2 &= ~SPI_CR2_RXNEIE_MASK;
+            SPI_xfer[ch].busy = 0U;
+            if (SPI_xfer[ch].cbf != NULL)
+            {
+                SPI_xfer[ch].cbf();
+            }
+        }
+    }
+}
+
+void SPI1_IRQHandler(void)
+{
+    SPI_vIrqHandler(SPI_CH_1);
+}
+void SPI2_IRQHandler(void)
+{
+    SPI_vIrqHandler(SPI_CH_2);
+}
+void SPI3_IRQHandler(void)
+{
+    SPI_vIrqHandler(SPI_CH_3);
+}
+void SPI4_IRQHandler(void)
+{
+    SPI_vIrqHandler(SPI_CH_4);
 }

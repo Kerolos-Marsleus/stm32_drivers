@@ -13,19 +13,19 @@ typedef enum
 
 typedef enum
 {
-    SPI_ROLE_SLAVE  = 0,    
+    SPI_ROLE_SLAVE  = 0,
     SPI_ROLE_MASTER = 1
 } SPI_role_t;
 
-typedef enum                
+typedef enum
 {
-    SPI_MODE_0 = 0,         /* CPOL 0, CPHA 0: idle low,  sample 1st edge */
-    SPI_MODE_1 = 1,         /* CPOL 0, CPHA 1: idle low,  sample 2nd edge */
-    SPI_MODE_2 = 2,         /* CPOL 1, CPHA 0: idle high, sample 1st edge */
-    SPI_MODE_3 = 3          /* CPOL 1, CPHA 1: idle high, sample 2nd edge */      
+    SPI_MODE_0 = 0, /* CPOL 0, CPHA 0: idle low,  sample 1st edge */
+    SPI_MODE_1 = 1, /* CPOL 0, CPHA 1: idle low,  sample 2nd edge */
+    SPI_MODE_2 = 2, /* CPOL 1, CPHA 0: idle high, sample 1st edge */
+    SPI_MODE_3 = 3  /* CPOL 1, CPHA 1: idle high, sample 2nd edge */
 } SPI_mode_t;
 
-typedef enum                /* CR1.BR[2:0]: f_SCK = f_PCLK / 2^(BR+1) */
+typedef enum /* CR1.BR[2:0]: f_SCK = f_PCLK / 2^(BR+1) */
 {
     SPI_BAUD_DIV2 = 0,
     SPI_BAUD_DIV4,
@@ -39,42 +39,41 @@ typedef enum                /* CR1.BR[2:0]: f_SCK = f_PCLK / 2^(BR+1) */
 
 typedef enum
 {
-    SPI_FRAME_8BIT  = 0,    
+    SPI_FRAME_8BIT  = 0,
     SPI_FRAME_16BIT = 1
 } SPI_frame_t;
 
 typedef enum
 {
-    SPI_MSB_FIRST = 0,      
+    SPI_MSB_FIRST = 0,
     SPI_LSB_FIRST = 1
 } SPI_bitOrder_t;
 
 typedef enum
 {
-    SPI_NSS_SOFTWARE = 0,   
-    SPI_NSS_HW_INPUT,      
-    SPI_NSS_HW_OUTPUT       
+    SPI_NSS_SOFTWARE = 0,
+    SPI_NSS_HW_INPUT,
+    SPI_NSS_HW_OUTPUT
 } SPI_nss_t;
 
 typedef enum
 {
-    SPI_DIR_FULL_DUPLEX = 0,   
-    SPI_DIR_RX_ONLY,           
-    SPI_DIR_HALF_DUPLEX        
+    SPI_DIR_FULL_DUPLEX = 0,
+    SPI_DIR_RX_ONLY,
+    SPI_DIR_HALF_DUPLEX
 } SPI_direction_t;
 
 typedef enum
 {
-    SPI_FORMAT_MOTOROLA = 0,  
+    SPI_FORMAT_MOTOROLA = 0,
     SPI_FORMAT_TI       = 1
 } SPI_format_t;
 
 typedef enum
 {
-    SPI_CRC_DISABLED = 0,     
+    SPI_CRC_DISABLED = 0,
     SPI_CRC_ENABLED  = 1
 } SPI_crc_t;
-
 
 /* ---------- configuration ---------- */
 typedef struct
@@ -89,30 +88,37 @@ typedef struct
     SPI_direction_t direction;
     SPI_format_t    format;
     SPI_crc_t       crc;
-    uint16_t        crcPolynomial;  
-    GPIO_pinId_t   sckPin;
-    GPIO_pinId_t   misoPin;
-    GPIO_pinId_t   mosiPin;
-    GPIO_pinId_t   nssPin;         
+    uint16_t        crcPolynomial;
+    GPIO_pinId_t    sckPin;
+    GPIO_pinId_t    misoPin;
+    GPIO_pinId_t    mosiPin;
+    GPIO_pinId_t    nssPin;
 } SPI_cfg_t;
 
 typedef enum
 {
     SPI_OK = 0,
-    SPI_NULLPTR,         /* a NULL buffer/callback pointer */
-    SPI_INVALID_ID,      /* channel >= SPI_CH_COUNT */
-    SPI_INVALID_CFG,     /* a cfg value out of range */
+    SPI_NULLPTR,     
+    SPI_INVALID_ID,  
+    SPI_INVALID_CFG, 
     SPI_RCC_ERROR,
     SPI_GPIO_ERROR,
-    SPI_ZERO_LENGTH,     /* transfer of 0 bytes */
-    SPI_BUSY,            /* an async transfer is still running */
-    SPI_OVERRUN,         /* SR.OVR:    RX byte lost, not read in time */
-    SPI_MODE_FAULT,      /* SR.MODF:   master saw NSS go low */
-    SPI_CRC_ERROR,       /* SR.CRCERR: received CRC != computed CRC */
-    SPI_FRAME_ERROR,     /* SR.FRE:    TI-mode frame error */
+    SPI_NVIC_ERROR,
+    SPI_ZERO_LENGTH, 
+    SPI_BUSY,        
+    // SPI_OVERRUN,    
+    // SPI_MODE_FAULT,  
+    // SPI_CRC_ERROR,   
+    // SPI_FRAME_ERROR, 
     SPI_ERROR_COUNT
 } SPI_errCode_t;
 
+typedef void (*SPI_cbf_t)(void);
+
 SPI_errCode_t SPI_enuInit(void);
 SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData); // blocking
+/* txBuf == NULL → send 0xFF (read only); rxBuf == NULL → discard RX (write only) */
+SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
+                                   SPI_cbf_t cbf);
+
 #endif /* SPI_H */

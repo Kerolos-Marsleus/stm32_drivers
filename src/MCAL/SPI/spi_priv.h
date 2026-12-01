@@ -21,8 +21,8 @@ typedef struct
 #define SPI_SPI3_BASE 0x40003C00U /* APB1 */
 #define SPI_SPI4_BASE 0x40013400U /* APB2 */
 
-#define SPI_PIN_COUNT 3U
-
+#define SPI_PIN_COUNT  3U
+#define SPI_DUMMY_BYTE 0xFF
 /* ---------- SPI_CR1 ---------- */
 // #define SPI_CR1_CPHA_POS        0U
 // #define SPI_CR1_CPOL_POS        1U
@@ -55,10 +55,12 @@ typedef struct
 #define SPI_CR2_FRF_POS     4U
 #define SPI_CR2_ERRIE_POS   5U
 #define SPI_CR2_RXNEIE_POS  6U
+#define SPI_CR2_RXNEIE_MASK (1U << SPI_CR2_RXNEIE_POS)
 #define SPI_CR2_TXEIE_POS   7U
 
 /* ---------- SPI_SR ---------- */
 #define SPI_SR_RXNE_POS   0U
+#define SPI_SR_RXNE_MASK    (1U << SPI_SR_RXNE_POS)
 #define SPI_SR_TXE_POS    1U
 #define SPI_SR_UDR_POS    3U
 #define SPI_SR_CRCERR_POS 4U

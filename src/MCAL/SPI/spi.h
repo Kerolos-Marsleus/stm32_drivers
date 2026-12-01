@@ -106,14 +106,14 @@ typedef enum
     SPI_NVIC_ERROR,
     SPI_ZERO_LENGTH, 
     SPI_BUSY,        
-    // SPI_OVERRUN,    
-    // SPI_MODE_FAULT,  
-    // SPI_CRC_ERROR,   
-    // SPI_FRAME_ERROR, 
+    SPI_OVERRUN,    
+    SPI_MODE_FAULT,  
+    SPI_CRC_ERROR,   
+    SPI_FRAME_ERROR, 
     SPI_ERROR_COUNT
 } SPI_errCode_t;
 
-typedef void (*SPI_cbf_t)(void);
+typedef void (*SPI_cbf_t)(SPI_errCode_t status);
 
 SPI_errCode_t SPI_enuInit(void);
 SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData); // blocking

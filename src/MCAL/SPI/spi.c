@@ -291,7 +291,7 @@ SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *r
             SPI_xfer[ch].txBuf = txBuf;
 
             /* 2. enable RXNEIE                                                      */
-            SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK;
+            SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK;
 
             /* 3. write the first byte (txBuf[0], or 0xFF if txBuf == NULL)          */
             SPI_base[ch]->DR = ((txBuf != NULL) ? txBuf[0] : SPI_DUMMY_BYTE);
@@ -303,30 +303,76 @@ SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *r
 
 static void SPI_vIrqHandler(SPI_ch_t ch)
 {
-    if (((SPI_base[ch]->SR & SPI_SR_RXNE_MASK) != 0U) &&
-        ((SPI_base[ch]->CR2 & SPI_CR2_RXNEIE_MASK) != 0))
+    uint32_t sr = SPI_base[ch]->SR;
+    if ((sr & SPI_SR_ERR_MASK) != 0U)
     {
-        /* reading dr will clear the RXNE*/
-        uint8_t rxByte = (uint8_t)SPI_base[ch]->DR;
-        if (SPI_xfer[ch].rxBuf != NULL)
+        SPI_errCode_t error = SPI_OK;
+        if ((sr & SPI_SR_MODF_MASK) != 0U)
         {
-            SPI_xfer[ch].rxBuf[SPI_xfer[ch].idx] = rxByte;
+            SPI_base[ch]->CR1 |= (SPI_CR1_SPE_MASK | SPI_CR1_MSTR_MASK);
+            error = SPI_MODE_FAULT;
         }
-        SPI_xfer[ch].idx++;
-
-        // transfer again
-        if (SPI_xfer[ch].idx < SPI_xfer[ch].len)
+        if ((sr & SPI_SR_OVR_MASK) != 0U)
         {
-            SPI_base[ch]->DR = (SPI_xfer[ch].txBuf != NULL) ? SPI_xfer[ch].txBuf[SPI_xfer[ch].idx]
-                                                            : SPI_DUMMY_BYTE;
-        }
-        else
-        {
-            SPI_base[ch]->CR2 &= ~SPI_CR2_RXNEIE_MASK;
-            SPI_xfer[ch].busy = 0U;
-            if (SPI_xfer[ch].cbf != NULL)
+            (void)SPI_base[ch]->DR;
+            (void)SPI_base[ch]->SR;
+            if (error == SPI_OK)
             {
-                SPI_xfer[ch].cbf();
+                error = SPI_OVERRUN;
+            }
+        }
+        if ((sr & SPI_SR_CRCERR_MASK) != 0U)
+        {
+            SPI_base[ch]->SR = ~(SPI_SR_CRCERR_MASK);
+            if (error == SPI_OK)
+            {
+                error = SPI_CRC_ERROR;
+            }
+        }
+        if ((sr & SPI_SR_FRE_MASK) != 0U)
+        {
+
+            if (error == SPI_OK)
+            {
+                error = SPI_FRAME_ERROR;
+            }
+        }
+
+        SPI_base[ch]->CR2 &= ~(SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK);
+        SPI_xfer[ch].busy = 0U;
+        if (SPI_xfer[ch].cbf != NULL)
+        {
+            SPI_xfer[ch].cbf(error);
+        }
+    }
+    else
+    {
+
+        if (((sr & SPI_SR_RXNE_MASK) != 0U) && ((SPI_base[ch]->CR2 & SPI_CR2_RXNEIE_MASK) != 0U))
+        {
+            /* reading dr will clear the RXNE*/
+            uint8_t rxByte = (uint8_t)SPI_base[ch]->DR;
+            if (SPI_xfer[ch].rxBuf != NULL)
+            {
+                SPI_xfer[ch].rxBuf[SPI_xfer[ch].idx] = rxByte;
+            }
+            SPI_xfer[ch].idx++;
+
+            // transfer again
+            if (SPI_xfer[ch].idx < SPI_xfer[ch].len)
+            {
+                SPI_base[ch]->DR = (SPI_xfer[ch].txBuf != NULL)
+                                       ? SPI_xfer[ch].txBuf[SPI_xfer[ch].idx]
+                                       : SPI_DUMMY_BYTE;
+            }
+            else
+            {
+                SPI_base[ch]->CR2 &= ~(SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK);
+                SPI_xfer[ch].busy = 0U;
+                if (SPI_xfer[ch].cbf != NULL)
+                {
+                    SPI_xfer[ch].cbf(SPI_OK);
+                }
             }
         }
     }

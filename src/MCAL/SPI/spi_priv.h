@@ -51,6 +51,8 @@ typedef struct
 /* ---------- SPI_CR2 ---------- */
 #define SPI_CR2_RXDMAEN_POS 0U
 #define SPI_CR2_TXDMAEN_POS 1U
+#define SPI_CR2_DMA_POS     SPI_CR2_RXDMAEN_POS 
+#define SPI_CR2_DMA_MASK    (0x3U << SPI_CR2_DMA_POS)
 #define SPI_CR2_SSOE_POS    2U
 #define SPI_CR2_SSOE_MASK   (1U << SPI_CR2_SSOE_POS)
 #define SPI_CR2_FRF_POS     4U

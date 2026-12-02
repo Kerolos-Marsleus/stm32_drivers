@@ -18,6 +18,7 @@ typedef struct
     volatile uint16_t idx;
     volatile uint8_t  busy;
     SPI_cbf_t         cbf;
+    uint32_t          context;
 } SPI_xfer_t;
 
 static SPI_xfer_t SPI_xfer[SPI_CH_COUNT];
@@ -256,7 +257,7 @@ SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData
 }
 
 SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
-                                   SPI_cbf_t cbf)
+                                   SPI_cbf_t cbf, uint32_t context)
 {
     SPI_errCode_t error = SPI_OK;
     SPI_ch_t      ch    = SPI_CH_1;
@@ -283,19 +284,66 @@ SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *r
         }
         else
         {
-            SPI_xfer[ch].busy  = 1U;
-            SPI_xfer[ch].cbf   = cbf;
-            SPI_xfer[ch].idx   = 0U;
-            SPI_xfer[ch].len   = len;
-            SPI_xfer[ch].rxBuf = rxBuf;
-            SPI_xfer[ch].txBuf = txBuf;
-
-            /* 2. enable RXNEIE                                                      */
+            SPI_xfer[ch].busy    = 1U;
+            SPI_xfer[ch].cbf     = cbf;
+            SPI_xfer[ch].idx     = 0U;
+            SPI_xfer[ch].len     = len;
+            SPI_xfer[ch].rxBuf   = rxBuf;
+            SPI_xfer[ch].txBuf   = txBuf;
+            SPI_xfer[ch].context = context;
+            /* 2. enable RXNEIE */
             SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK;
 
             /* 3. write the first byte (txBuf[0], or 0xFF if txBuf == NULL)          */
             SPI_base[ch]->DR = ((txBuf != NULL) ? txBuf[0] : SPI_DUMMY_BYTE);
         }
+    }
+
+    return error;
+}
+
+SPI_errCode_t SPI_enuSetDma(SPI_id_t id, SPI_dma_t dma)
+{
+    SPI_errCode_t error = SPI_OK;
+    SPI_ch_t      ch    = SPI_CH_1;
+
+    if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else if (dma > SPI_DMA_TX_RX)
+    {
+        error = SPI_INVALID_CFG;
+    }
+    else
+    {
+        ch = SPI_cfg[id].channel;
+
+        /* RXDMAEN = bit 0, TXDMAEN = bit 1: the enum value is the bit pattern */
+        uint32_t cr2 = SPI_base[ch]->CR2;
+        cr2 &= ~SPI_CR2_DMA_MASK;
+        cr2 |= ((uint32_t)dma << SPI_CR2_DMA_POS);
+        SPI_base[ch]->CR2 = cr2;
+    }
+
+    return error;
+}
+
+SPI_errCode_t SPI_enuGetDataRegAddr(SPI_id_t id, uint32_t *addr)
+{
+    SPI_errCode_t error = SPI_OK;
+
+    if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else if (addr == NULL)
+    {
+        error = SPI_NULLPTR;
+    }
+    else
+    {
+        *addr = (uint32_t)&SPI_base[SPI_cfg[id].channel]->DR;
     }
 
     return error;
@@ -342,7 +390,7 @@ static void SPI_vIrqHandler(SPI_ch_t ch)
         SPI_xfer[ch].busy = 0U;
         if (SPI_xfer[ch].cbf != NULL)
         {
-            SPI_xfer[ch].cbf(error);
+            SPI_xfer[ch].cbf(error,SPI_xfer[ch].context);
         }
     }
     else
@@ -371,7 +419,7 @@ static void SPI_vIrqHandler(SPI_ch_t ch)
                 SPI_xfer[ch].busy = 0U;
                 if (SPI_xfer[ch].cbf != NULL)
                 {
-                    SPI_xfer[ch].cbf(SPI_OK);
+                    SPI_xfer[ch].cbf(SPI_OK,SPI_xfer[ch].context);
                 }
             }
         }

@@ -1,18 +1,20 @@
 #include "app.h"
 #include "rcc.h"
 #include "spi.h"
-#include "spi_cfg.h"
+#include "hspi.h"
+#include "hspi_cfg.h"
 #include <stddef.h>
 
-static const uint8_t tx[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-static uint8_t       rx[8];
-static volatile SPI_errCode_t APP_spiStatus = SPI_ERROR_COUNT;   /* "not called yet" */
+#define APP_XFER_LEN (8U)
 
-static void APP_vSpiDone(SPI_errCode_t status)
+static const uint8_t           APP_tx[APP_XFER_LEN] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
+static uint8_t                 APP_rx[APP_XFER_LEN];
+static volatile HSPI_errCode_t APP_hspiStatus = HSPI_ERROR_COUNT; /* not called yet */
+
+static void APP_vHspiDone(HSPI_errCode_t status)
 {
-    APP_spiStatus = status;     /* breakpoint here */
+    APP_hspiStatus = status; /* breakpoint here */
 }
-/* in APP_vInit, after SPI_enuInit */
 
 void APP_vInit(void)
 {
@@ -20,12 +22,22 @@ void APP_vInit(void)
     {
         APP_vErrorHandler();
     }
-    (void)SPI_enuInit();
-    SPI_errCode_t status = SPI_OK;
-    // uint16_t rx = 0U;
-    // (void)SPI_enuTransferByte(SPI_LOOPBACK, 0xA5U, &rx);
-    if (SPI_enuTransferAsync(SPI_LOOPBACK, tx, rx, 8U, APP_vSpiDone) != SPI_OK) { APP_vErrorHandler(); }
-    APP_vErrorHandler();
+    if (RCC_enuPeriphClkCtrl(RCC_DMA2, RCC_ENABLE) != RCC_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (SPI_enuInit() != SPI_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (HSPI_enuInit() != HSPI_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (HSPI_enuTransfer(HSPI_LOOPBACK, APP_tx, APP_rx, APP_XFER_LEN, APP_vHspiDone) != HSPI_OK)
+    {
+        APP_vErrorHandler();
+    }
 }
 
 void APP_vErrorHandler(void)

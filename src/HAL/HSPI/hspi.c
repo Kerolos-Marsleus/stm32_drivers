@@ -78,13 +78,22 @@ HSPI_errCode_t HSPI_enuInit(void)
 
 static void HSPI_vRxDmaDone(DMA_errCode_t status, uint32_t context)
 {
-    HSPI_id_t id = (HSPI_id_t)context;
-    if (id < HSPI_COUNT)
+    HSPI_id_t      id     = (HSPI_id_t)context;
+    HSPI_errCode_t result = HSPI_OK;
+
+    if ((uint32_t)id < HSPI_COUNT)
     {
+        if (status != DMA_OK)
+        {
+            /* RX is stopped by HW on error; TX may still be running */
+            (void)DMA_enuStop(HSPI_cfg[id].txDma.controller, HSPI_cfg[id].txDma.stream);
+            result = HSPI_DMA_ERROR;
+        }
+
         HSPI_u8Busy[id] = 0U;
         if (HSPI_cbf[id] != NULL)
         {
-            HSPI_cbf[id](HSPI_OK);
+            HSPI_cbf[id](result);
         }
     }
 }
@@ -185,7 +194,7 @@ HSPI_errCode_t HSPI_enuTransfer(HSPI_id_t id, const uint8_t *txBuf, uint8_t *rxB
                                       txAddr, dr, len) != DMA_OK)
                 {
                     error = HSPI_DMA_ERROR;
-                    (void)DMA_enuStop(HSPI_cfg[id].rxDma.controller,HSPI_cfg[id].rxDma.stream);
+                    (void)DMA_enuStop(HSPI_cfg[id].rxDma.controller, HSPI_cfg[id].rxDma.stream);
                 }
                 else
                 {

@@ -17,3 +17,8 @@
 - DMA: report transfer errors (TEIF) to the app; HW clears EN on error (RM0368 §9.3.15), currently only the flag is cleared
 
 UART RX: DMA + IDLE detection
+UART: replace UART_pinCfg_t with GPIO_pinId_t
+
+- HSPI: TX DMA stream errors are not reported. On TEIF the TX stream stops,
+  RX never completes, and busy stays 1. Fix: register HSPI_vTxDmaDone on the
+  TX stream (ignore DMA_OK; on error stop RX, clear busy, cbf(HSPI_DMA_ERROR)).

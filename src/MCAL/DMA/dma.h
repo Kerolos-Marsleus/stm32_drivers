@@ -33,7 +33,7 @@ typedef enum
     DMA_CHANNEL_5,
     DMA_CHANNEL_6,
     DMA_CHANNEL_7
-} DMA_channel_t; /* CHSEL [27:25] */
+} DMA_channel_t;
 
 typedef enum
 {
@@ -41,58 +41,71 @@ typedef enum
     DMA_PRIORITY_MEDIUM,
     DMA_PRIORITY_HIGH,
     DMA_PRIORITY_VERY_HIGH
-} DMA_priority_t; /* PL [17:16]    */
+} DMA_priority_t;
 
 typedef enum
 {
-    DMA_SIZE_BYTE = 0,  /* 8 bits        */
-    DMA_SIZE_HALF_WORD, /* 16 bits       */
-    DMA_SIZE_WORD       /* 32 bits       */
-} DMA_size_t;           /* MSIZE / PSIZE */
+    DMA_SIZE_BYTE = 0,
+    DMA_SIZE_HALF_WORD,
+    DMA_SIZE_WORD
+} DMA_size_t;
 
 typedef enum
 {
     DMA_DIR_PERIPH_TO_MEM = 0,
     DMA_DIR_MEM_TO_PERIPH,
-    DMA_DIR_MEM_TO_MEM /* DMA2 only!    */
-} DMA_direction_t;     /* DIR [7:6]     */
+    DMA_DIR_MEM_TO_MEM
+} DMA_direction_t;
 
 typedef enum
 {
     DMA_DISABLE = 0,
-    DMA_ENABLE
-} DMA_state_t; /* MINC, PINC, CIRC */
+    DMA_ENABLE,
+    DMA_STATE_COUNT
+} DMA_state_t;
 
-/* ---- one stream's configuration ---- */
 typedef struct
 {
-    DMA_channel_t channel;
-    DMA_direction_t direction;
+    DMA_id_t       controller;
+    DMA_stream_t   stream;
+    DMA_channel_t  channel;
     DMA_priority_t priority;
-    DMA_size_t memSize;
-    DMA_size_t periphSize;
-    DMA_state_t memInc;
-    DMA_state_t periphInc;
-    DMA_state_t circular;
+} DMA_streamCfg_t;
+
+typedef struct
+{
+    DMA_channel_t   channel;
+    DMA_direction_t direction;
+    DMA_priority_t  priority;
+    DMA_size_t      memSize;
+    DMA_size_t      periphSize;
+    DMA_state_t     memInc;
+    DMA_state_t     periphInc;
+    DMA_state_t     circular;
 } DMA_cfg_t;
 
-typedef void (*DMA_cbf_t)(uint32_t context);
 
 typedef enum
 {
     DMA_OK = 0,
     DMA_NULLPTR,
-    DMA_INVALID_ID,  
-    DMA_INVALID_CFG, 
-    DMA_BUSY,  
-    DMA_NVIC_ERROR, 
-    DMA_ZERO_COUNT,    
+    DMA_INVALID_ID,
+    DMA_INVALID_CFG,
+    DMA_BUSY,
+    DMA_TRANSFER_ERROR,
+    DMA_NVIC_ERROR,
+    DMA_ZERO_COUNT,
     DMA_ERROR_COUNT
 } DMA_errCode_t;
 
+typedef void (*DMA_cbf_t)(DMA_errCode_t status, uint32_t context);
+
 DMA_errCode_t DMA_enuConfigure(DMA_id_t dma, DMA_stream_t stream, const DMA_cfg_t *cfg);
-DMA_errCode_t DMA_enuSetCallback(DMA_id_t dma, DMA_stream_t stream, DMA_cbf_t cbf,uint32_t context);
-DMA_errCode_t DMA_enuStart(DMA_id_t dma, DMA_stream_t stream, uint32_t src, uint32_t dst, uint16_t count);
+DMA_errCode_t DMA_enuSetCallback(DMA_id_t dma, DMA_stream_t stream, DMA_cbf_t cbf,
+                                 uint32_t context);
+DMA_errCode_t DMA_enuStart(DMA_id_t dma, DMA_stream_t stream, uint32_t src, uint32_t dst,
+                           uint16_t count);
 DMA_errCode_t DMA_enuStop(DMA_id_t dma, DMA_stream_t stream);
 DMA_errCode_t DMA_enuGetRemaining(DMA_id_t dma, DMA_stream_t stream, uint16_t *ptr_count);
+DMA_errCode_t DMA_enuSetMemInc(DMA_id_t dma, DMA_stream_t stream, DMA_state_t memInc);
 #endif /* DMA_H */

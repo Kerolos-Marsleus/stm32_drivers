@@ -17,3 +17,4 @@
 - DMA: report transfer errors (TEIF) to the app; HW clears EN on error (RM0368 §9.3.15), currently only the flag is cleared
 
 UART RX: DMA + IDLE detection
+UART: replace UART_pinCfg_t with GPIO_pinId_t

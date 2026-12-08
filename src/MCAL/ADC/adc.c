@@ -2,7 +2,9 @@
 #include "adc_cfg.h"
 #include "adc_priv.h"
 #include "gpio.h"
+#include "nvic.h"
 #include "rcc.h"
+#include <stddef.h>
 
 static const GPIO_pinId_t ADC_pin[ADC_CH_9 + 1U] = {
     [ADC_CH_0] = {GPIO_PORTA, GPIO_PIN0}, [ADC_CH_1] = {GPIO_PORTA, GPIO_PIN1},
@@ -11,7 +13,9 @@ static const GPIO_pinId_t ADC_pin[ADC_CH_9 + 1U] = {
     [ADC_CH_6] = {GPIO_PORTA, GPIO_PIN6}, [ADC_CH_7] = {GPIO_PORTA, GPIO_PIN7},
     [ADC_CH_8] = {GPIO_PORTB, GPIO_PIN0}, [ADC_CH_9] = {GPIO_PORTB, GPIO_PIN1},
 };
-
+static volatile uint8_t       ADC_u8Busy = 0U;
+static ADC_cbf_t              ADC_cbf;
+static uint32_t               ADC_u32Context = 0U;
 static ADC_commonReg_t *const ADC_commonBase = (ADC_commonReg_t *)ADC_COMMON_BASE;
 static ADC_reg_t *const       ADC_base       = (ADC_reg_t *)ADC_ADC1_BASE;
 extern const ADC_globalCfg_t  ADC_globalCfg;
@@ -41,6 +45,9 @@ ADC_errCode_t ADC_enuInit(void)
         cr1 &= ~ADC_CR1_RES_MASK;
         cr1 |= ((uint32_t)ADC_globalCfg.resolution << ADC_CR1_RES_POS);
         ADC_base->CR1 = cr1;
+
+        // one conversion
+        ADC_base->SQR1 &= ~ADC_SQR1_L_MASK;
     }
 
     for (ADC_id_t id = 0U; (id < ADC_COUNT) && (error == ADC_OK); ++id)
@@ -115,11 +122,77 @@ ADC_errCode_t ADC_enuInit(void)
         {
             ADC_base->CR2 |= ADC_CR2_ADON_MASK;
             const uint32_t loops = ADC_T_STARTUP_US * (hclk / 1000000U);
-            for (volatile uint32_t i = 0; i < loops; ++i)
+            for (volatile uint32_t i = 0U; i < loops; ++i)
             {
                 // wait until adc is init (7eta gad3ana mni)
+            }
+            if (NVIC_enuEnableIRQ(NVIC_IRQ_ADC) != NVIC_OK)
+            {
+                error = ADC_NVIC_ERROR;
             }
         }
     }
     return error;
+}
+
+ADC_errCode_t ADC_enuStartConvAsync(ADC_id_t id, ADC_cbf_t cbf, uint32_t context)
+{
+    ADC_errCode_t error = ADC_OK;
+
+    if ((uint32_t)id >= ADC_COUNT)
+    {
+        error = ADC_INVALID_ID;
+    }
+    else if (cbf == NULL)
+    {
+        error = ADC_NULLPTR;
+    }
+    else if (ADC_u8Busy != 0U)
+    {
+        error = ADC_BUSY;
+    }
+    else
+    {
+        ADC_cbf        = cbf;
+        ADC_u8Busy     = 1U;
+        ADC_u32Context = context;
+
+        uint32_t sqr3 = ADC_base->SQR3;
+        sqr3 &= ~(ADC_SQR3_SQ1_MASK);
+        sqr3 |= ((uint32_t)ADC_cfg[id].channel << ADC_SQR3_SQ1_POS);
+        ADC_base->SQR3 = sqr3;
+
+        ADC_base->CR1 |= ADC_CR1_EOCIE_MASK;
+        ADC_base->CR2 |= ADC_CR2_SWSTART_MASK;
+    }
+
+    return error;
+}
+
+void ADC_IRQHandler(void)
+{
+    const uint32_t sr = ADC_base->SR; 
+
+    if ((sr & (ADC_SR_OVR_MASK | ADC_SR_EOC_MASK)) != 0U) 
+    {
+        ADC_errCode_t status = ADC_OK;
+        uint16_t      value  = 0U;
+
+        if ((sr & ADC_SR_OVR_MASK) != 0U)
+        {
+            ADC_base->SR = ~ADC_SR_OVR_MASK; 
+            status       = ADC_OVERRUN;
+        }
+        else
+        {
+            value = (uint16_t)(ADC_base->DR & ADC_DR_DATA_MASK); 
+        }
+
+        ADC_base->CR1 &= ~ADC_CR1_EOCIE_MASK;
+        ADC_u8Busy = 0U; 
+        if (ADC_cbf != NULL)
+        {
+            ADC_cbf(status, value, ADC_u32Context);
+        }
+    }
 }

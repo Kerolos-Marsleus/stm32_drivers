@@ -3,6 +3,7 @@
 
 typedef enum {
     ADC_POT,
+    ADC_VREFINT,
     ADC_COUNT
 }ADC_id_t;
 

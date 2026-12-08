@@ -60,10 +60,10 @@ typedef enum
     ADC_INVALID_CFG,
     ADC_RCC_ERROR,
     ADC_GPIO_ERROR,
-    // ADC_NVIC_ERROR,
-    // ADC_BUSY,
-    // ADC_OVERRUN,
-    // ADC_ERROR_COUNT
+    ADC_NVIC_ERROR,
+    ADC_BUSY,
+    ADC_OVERRUN,
+    ADC_ERROR_COUNT
 } ADC_errCode_t;
 
 typedef struct
@@ -78,8 +78,8 @@ typedef struct
     ADC_sampleTime_t sampleTime;
 } ADC_cfg_t;
 
-// callback typedef
+typedef void (*ADC_cbf_t)(ADC_errCode_t status, uint16_t value, uint32_t context);
 
 ADC_errCode_t ADC_enuInit(void);
-
+ADC_errCode_t ADC_enuStartConvAsync(ADC_id_t id, ADC_cbf_t cbf, uint32_t context);
 #endif /* ADC_H */

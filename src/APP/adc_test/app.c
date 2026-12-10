@@ -1,6 +1,7 @@
 #include "app.h"
 #include "adc.h"
 #include "rcc.h"
+#include "hadc.h"
 
 static volatile ADC_errCode_t APP_adcStatus = ADC_ERROR_COUNT;
 static volatile uint16_t      APP_adcValue  = 0U;
@@ -19,11 +20,15 @@ void APP_vInit(void)
     {
         APP_vErrorHandler();
     }
+    if (RCC_enuPeriphClkCtrl(RCC_DMA2, RCC_ENABLE) != RCC_OK)
+    {
+        APP_vErrorHandler();
+    }
     if (ADC_enuInit() != ADC_OK)
     {
         APP_vErrorHandler();
     }
-    if (ADC_enuStartConvAsync(ADC_VREFINT, APP_vAdcDone, 0U) != ADC_OK)
+    if (HADC_enuRead(HADC_VREFINT, APP_vAdcDone, 0U) != HADC_OK)
     {
         APP_vErrorHandler();
     }

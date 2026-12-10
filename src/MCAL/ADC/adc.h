@@ -82,4 +82,6 @@ typedef void (*ADC_cbf_t)(ADC_errCode_t status, uint16_t value, uint32_t context
 
 ADC_errCode_t ADC_enuInit(void);
 ADC_errCode_t ADC_enuStartConvAsync(ADC_id_t id, ADC_cbf_t cbf, uint32_t context);
+ADC_errCode_t ADC_enuGetDataRegAddr(uint32_t *addr);
+ADC_errCode_t ADC_enuStartConvDma(ADC_id_t id);
 #endif /* ADC_H */

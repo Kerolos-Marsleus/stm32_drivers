@@ -61,7 +61,7 @@ typedef struct
 // /* ---- CR2 ---- */
 #define ADC_CR2_ADON_POS    (0U)
 // #define ADC_CR2_CONT_POS    (1U)
-// #define ADC_CR2_DMA_POS     (8U)
+#define ADC_CR2_DMA_POS     (8U)
 // #define ADC_CR2_DDS_POS     (9U)
 // #define ADC_CR2_EOCS_POS    (10U)
 // #define ADC_CR2_ALIGN_POS   (11U)
@@ -70,7 +70,7 @@ typedef struct
 
 #define ADC_CR2_ADON_MASK    (1UL << ADC_CR2_ADON_POS)
 // #define ADC_CR2_CONT_MASK    (1UL << ADC_CR2_CONT_POS)
-// #define ADC_CR2_DMA_MASK     (1UL << ADC_CR2_DMA_POS)
+#define ADC_CR2_DMA_MASK     (1UL << ADC_CR2_DMA_POS)
 // #define ADC_CR2_DDS_MASK     (1UL << ADC_CR2_DDS_POS)
 // #define ADC_CR2_EOCS_MASK    (1UL << ADC_CR2_EOCS_POS)
 // #define ADC_CR2_ALIGN_MASK   (1UL << ADC_CR2_ALIGN_POS)

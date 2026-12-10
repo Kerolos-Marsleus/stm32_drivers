@@ -161,7 +161,8 @@ ADC_errCode_t ADC_enuStartConvAsync(ADC_id_t id, ADC_cbf_t cbf, uint32_t context
         sqr3 &= ~(ADC_SQR3_SQ1_MASK);
         sqr3 |= ((uint32_t)ADC_cfg[id].channel << ADC_SQR3_SQ1_POS);
         ADC_base->SQR3 = sqr3;
-
+        
+        ADC_base->CR2 &= ~ADC_CR2_DMA_MASK;
         ADC_base->CR1 |= ADC_CR1_EOCIE_MASK;
         ADC_base->CR2 |= ADC_CR2_SWSTART_MASK;
     }
@@ -169,27 +170,70 @@ ADC_errCode_t ADC_enuStartConvAsync(ADC_id_t id, ADC_cbf_t cbf, uint32_t context
     return error;
 }
 
+ADC_errCode_t ADC_enuGetDataRegAddr(uint32_t *addr)
+{
+    ADC_errCode_t error = ADC_OK;
+
+    if (addr == NULL)
+    {
+        error = ADC_NULLPTR;
+    }
+    else
+    {
+        *addr = (uint32_t)&ADC_base->DR;
+    }
+
+    return error;
+}
+
+ADC_errCode_t ADC_enuStartConvDma(ADC_id_t id)
+{
+    ADC_errCode_t error = ADC_OK;
+
+    if ((uint32_t)id >= ADC_COUNT)
+    {
+        error = ADC_INVALID_ID;
+    }
+    else if (ADC_u8Busy != 0U) /* an interrupt-mode conversion is still running */
+    {
+        error = ADC_BUSY;
+    }
+    else
+    {
+        uint32_t sqr3 = ADC_base->SQR3;
+        sqr3 &= ~(ADC_SQR3_SQ1_MASK);
+        sqr3 |= ((uint32_t)ADC_cfg[id].channel << ADC_SQR3_SQ1_POS);
+        ADC_base->SQR3 = sqr3;
+
+        ADC_base->CR2 &= ~ADC_CR2_DMA_MASK;
+        ADC_base->CR2 |= ADC_CR2_DMA_MASK;
+
+        ADC_base->CR2 |= ADC_CR2_SWSTART_MASK;
+    }
+    return error;
+}
+
 void ADC_IRQHandler(void)
 {
-    const uint32_t sr = ADC_base->SR; 
+    const uint32_t sr = ADC_base->SR;
 
-    if ((sr & (ADC_SR_OVR_MASK | ADC_SR_EOC_MASK)) != 0U) 
+    if ((sr & (ADC_SR_OVR_MASK | ADC_SR_EOC_MASK)) != 0U)
     {
         ADC_errCode_t status = ADC_OK;
         uint16_t      value  = 0U;
 
         if ((sr & ADC_SR_OVR_MASK) != 0U)
         {
-            ADC_base->SR = ~ADC_SR_OVR_MASK; 
+            ADC_base->SR = ~ADC_SR_OVR_MASK;
             status       = ADC_OVERRUN;
         }
         else
         {
-            value = (uint16_t)(ADC_base->DR & ADC_DR_DATA_MASK); 
+            value = (uint16_t)(ADC_base->DR & ADC_DR_DATA_MASK);
         }
 
         ADC_base->CR1 &= ~ADC_CR1_EOCIE_MASK;
-        ADC_u8Busy = 0U; 
+        ADC_u8Busy = 0U;
         if (ADC_cbf != NULL)
         {
             ADC_cbf(status, value, ADC_u32Context);

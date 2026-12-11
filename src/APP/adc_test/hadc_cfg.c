@@ -17,7 +17,7 @@ const HADC_cfg_t HADC_cfg[HADC_COUNT] = {
     [HADC_VREFINT] =
         {
             .adc  = ADC_VREFINT,
-            .mode = HADC_MODE_INTERRUPT,
+            .mode = HADC_MODE_DMA,
             .dma =
                 {
                     .controller = DMA_2,

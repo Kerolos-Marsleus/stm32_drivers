@@ -33,7 +33,7 @@
 #define RCC_PLLCFGR_SRC_MASK    0x1U
 #define RCC_PLLCFGR_Q_POS       24U
 #define RCC_PLLCFGR_Q_MASK      0xFU 
-
+#define RCC_PPRE_DIV_FIRST_CODE (4U)
 #define RCC_HPRE_DIV_FIRST_CODE 8U
 
 typedef struct

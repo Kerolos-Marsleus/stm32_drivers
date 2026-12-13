@@ -70,7 +70,7 @@ I2C_errCode_t I2C_enuSendAsync(I2C_id_t id, uint8_t addr, const uint8_t *buf, ui
                                I2C_stop_t stop, I2C_cbf_t cbf, uint32_t context);
 I2C_errCode_t I2C_enuReceiveAsync(I2C_id_t id, uint8_t addr, uint8_t *buf, uint16_t len,
                                   I2C_stop_t stop, I2C_cbf_t cbf, uint32_t context);
-I2C_errCode_t I2C_enuGetFlags(I2C_id_t id, uint32_t *flags); /* SR1 | (SR2 << 16); clears ADDR */
+I2C_errCode_t I2C_enuGetFlags(I2C_id_t id, uint16_t *sr1, uint16_t *sr2);   
 
 
 I2C_errCode_t I2C_enuSetDma(I2C_id_t id, I2C_dma_t dma);

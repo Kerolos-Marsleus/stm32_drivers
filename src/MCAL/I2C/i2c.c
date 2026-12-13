@@ -528,3 +528,33 @@ void I2C3_ER_IRQHandler(void)
 {
     I2C_vErIrqHandler(I2C_CH_3);
 }
+
+I2C_errCode_t I2C_enuGetFlags(I2C_id_t id, uint16_t *sr1, uint16_t *sr2)
+{
+    I2C_errCode_t error = I2C_OK;
+
+    if ((uint32_t)id >= I2C_COUNT)
+    {
+        error = I2C_INVALID_ID;
+    }
+    else if ((sr1 == NULL) || (sr2 == NULL))
+    {
+        error = I2C_NULLPTR;
+    }
+    else
+    {
+        const I2C_ch_t ch = I2C_cfg[id].channel;
+
+        if (I2C_xfer[ch].busy != 0U)
+        {
+            error = I2C_BUSY;
+        }
+        else
+        {
+            *sr1 = (uint16_t)I2C_base[ch]->SR1;
+            *sr2 = (uint16_t)I2C_base[ch]->SR2;
+        }
+    }
+
+    return error;
+}

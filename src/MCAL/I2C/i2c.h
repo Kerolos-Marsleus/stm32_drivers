@@ -22,8 +22,8 @@ typedef enum
 
 typedef enum
 {
-    I2C_STOP = 0, /* end with STOP: bus released */
-    I2C_NO_STOP   /* keep the bus: the next transfer starts with a repeated START */
+    I2C_STOP = 0, 
+    I2C_NO_STOP   
 } I2C_stop_t;
 
 typedef enum

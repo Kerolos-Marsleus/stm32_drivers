@@ -2,13 +2,15 @@
 #include "i2c.h"
 #include "rcc.h"
 
-static volatile I2C_errCode_t APP_i2cStatus = I2C_ERROR_COUNT;
+static volatile I2C_errCode_t APP_i2cStatus   = I2C_ERROR_COUNT;
 static volatile I2C_errCode_t APP_startStatus = I2C_ERROR_COUNT;
+
+static const uint8_t APP_au8Tx[1] = {0x08U};
 
 static void APP_vReadyDone(I2C_errCode_t status, uint32_t context)
 {
     (void)context;
-    APP_i2cStatus = status; 
+    APP_i2cStatus = status;
 }
 
 void APP_vInit(void)
@@ -21,7 +23,8 @@ void APP_vInit(void)
     {
         APP_vErrorHandler();
     }
-    APP_startStatus = I2C_enuIsReadyAsync(I2C_SENSOR, 0x08U, APP_vReadyDone, 0U);
+    APP_startStatus =
+        I2C_enuSendAsync(I2C_SENSOR, 0x27U, APP_au8Tx, 1U, I2C_STOP, APP_vReadyDone, 0U);
 }
 
 void APP_vErrorHandler(void)

@@ -52,28 +52,28 @@ typedef struct
 // /* ---- SR1 ---- */
 #define I2C_SR1_SB_POS   (0U)
 #define I2C_SR1_ADDR_POS (1U)
-// #define I2C_SR1_BTF_POS  (2U)
+#define I2C_SR1_BTF_POS  (2U)
 // #define I2C_SR1_RXNE_POS (6U)
-// #define I2C_SR1_TXE_POS  (7U)
+#define I2C_SR1_TXE_POS  (7U)
 #define I2C_SR1_BERR_POS (8U)
 #define I2C_SR1_ARLO_POS (9U)
 #define I2C_SR1_AF_POS   (10U)
 
 #define I2C_SR1_SB_MASK   (1UL << I2C_SR1_SB_POS)
 #define I2C_SR1_ADDR_MASK (1UL << I2C_SR1_ADDR_POS)
-// #define I2C_SR1_BTF_MASK  (1UL << I2C_SR1_BTF_POS)
+#define I2C_SR1_BTF_MASK  (1UL << I2C_SR1_BTF_POS)
 // #define I2C_SR1_RXNE_MASK (1UL << I2C_SR1_RXNE_POS)
-// #define I2C_SR1_TXE_MASK  (1UL << I2C_SR1_TXE_POS)
+#define I2C_SR1_TXE_MASK  (1UL << I2C_SR1_TXE_POS)
 #define I2C_SR1_BERR_MASK (1UL << I2C_SR1_BERR_POS)
 #define I2C_SR1_ARLO_MASK (1UL << I2C_SR1_ARLO_POS)
 #define I2C_SR1_AF_MASK   (1UL << I2C_SR1_AF_POS)
 
 // /* ---- SR2 ---- */
-// #define I2C_SR2_MSL_POS  (0U)
+#define I2C_SR2_MSL_POS  (0U)
 #define I2C_SR2_BUSY_POS (1U)
 // #define I2C_SR2_TRA_POS  (2U)
 
-// #define I2C_SR2_MSL_MASK  (1UL << I2C_SR2_MSL_POS)
+#define I2C_SR2_MSL_MASK  (1UL << I2C_SR2_MSL_POS)
 #define I2C_SR2_BUSY_MASK (1UL << I2C_SR2_BUSY_POS)
 // #define I2C_SR2_TRA_MASK  (1UL << I2C_SR2_TRA_POS)
 

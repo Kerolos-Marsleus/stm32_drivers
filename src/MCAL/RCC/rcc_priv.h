@@ -1,7 +1,7 @@
 #ifndef RCC_PRIV_H
 #define RCC_PRIV_H
 #include <stdint.h>
-
+#include <stddef.h>
 #define RCC_HSE_FREQ_HZ         25000000U
 #define RCC_HSI_FREQ_HZ         16000000U
 #define RCC_PLL_VCO_IN_MIN_HZ   1000000U
@@ -33,7 +33,7 @@
 #define RCC_PLLCFGR_SRC_MASK    0x1U
 #define RCC_PLLCFGR_Q_POS       24U
 #define RCC_PLLCFGR_Q_MASK      0xFU 
-
+#define RCC_PPRE_DIV_FIRST_CODE (4U)
 #define RCC_HPRE_DIV_FIRST_CODE 8U
 
 typedef struct

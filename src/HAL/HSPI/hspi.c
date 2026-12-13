@@ -149,8 +149,7 @@ HSPI_errCode_t HSPI_enuTransfer(HSPI_id_t id, const uint8_t *txBuf, uint8_t *rxB
                 txInc  = DMA_ENABLE;
             }
 
-            if (DMA_enuSetMemInc(HSPI_cfg[id].txDma.controller, HSPI_cfg[id].txDma.stream, txInc) !=
-                DMA_OK)
+            if (DMA_enuSetMemInc(HSPI_cfg[id].txDma.controller, HSPI_cfg[id].txDma.stream, txInc) != DMA_OK)
             {
                 error = HSPI_DMA_ERROR;
             }

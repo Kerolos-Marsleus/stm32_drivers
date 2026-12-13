@@ -25,3 +25,4 @@ UART: replace UART_pinCfg_t with GPIO_pinId_t
   TX stream (ignore DMA_OK; on error stop RX, clear busy, cbf(HSPI_DMA_ERROR)).
 
 -ADC use only one conversion at a time by sqr3 conversion one -> i want it to use up to the 16 converstions
+- clean unused masks in drivers

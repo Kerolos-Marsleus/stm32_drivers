@@ -332,28 +332,103 @@ I2C_errCode_t I2C_enuSendAsync(I2C_id_t id, uint8_t addr, const uint8_t *buf, ui
     return error;
 }
 
+I2C_errCode_t I2C_enuReceiveAsync(I2C_id_t id, uint8_t addr, uint8_t *buf, uint16_t len,
+                                  I2C_stop_t stop, I2C_cbf_t cbf, uint32_t context)
+{
+    I2C_errCode_t error = I2C_OK;
+
+    if (id >= I2C_COUNT)
+    {
+        error = I2C_INVALID_ID;
+    }
+    else if (addr > I2C_ADDR_7BIT_MAX)
+    {
+        error = I2C_INVALID_ADDR;
+    }
+    else if ((buf == NULL) || (cbf == NULL))
+    {
+        error = I2C_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = I2C_ZERO_LENGTH;
+    }
+    else
+    {
+        const I2C_ch_t ch = I2C_cfg[id].channel;
+
+        if (I2C_xfer[ch].busy != 0U)
+        {
+            error = I2C_BUSY;
+        }
+        else if (((I2C_base[ch]->SR2 & I2C_SR2_BUSY_MASK) != 0U) &&
+                 ((I2C_base[ch]->SR2 & I2C_SR2_MSL_MASK) == 0U))
+        {
+            error = I2C_BUS_BUSY;
+        }
+        else
+        {
+            I2C_xfer[ch].rxBuf   = buf;
+            I2C_xfer[ch].len     = len;
+            I2C_xfer[ch].idx     = 0U;
+            I2C_xfer[ch].addr    = addr;
+            I2C_xfer[ch].stop    = stop;
+            I2C_xfer[ch].op      = I2C_OP_READ;
+            I2C_xfer[ch].cbf     = cbf;
+            I2C_xfer[ch].context = context;
+            I2C_xfer[ch].busy    = 1U;
+
+            I2C_base[ch]->CR1 |= I2C_CR1_ACK_MASK;
+            I2C_base[ch]->CR2 |=
+                (I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK);
+            I2C_base[ch]->CR1 |= I2C_CR1_START_MASK;
+        }
+    }
+
+    return error;
+}
+
 static void I2C_vEvIrqHandler(I2C_ch_t ch)
 {
     const uint32_t sr1 = I2C_base[ch]->SR1;
     if ((sr1 & I2C_SR1_SB_MASK) != 0U)
     {
-        I2C_base[ch]->DR = ((uint32_t)I2C_xfer[ch].addr << 1U) | I2C_RW_WRITE;
+        uint32_t rw = I2C_RW_WRITE;
+        if (I2C_xfer[ch].op == I2C_OP_READ)
+        {
+            rw = I2C_RW_READ;
+        }
+        I2C_base[ch]->DR = ((uint32_t)I2C_xfer[ch].addr << 1U) | rw;
     }
     else if ((sr1 & I2C_SR1_ADDR_MASK) != 0U)
     {
-        /* clear ADDR */
-        (void)I2C_base[ch]->SR2;
+
         if (I2C_xfer[ch].op == I2C_OP_IS_READY)
         {
+            (void)I2C_base[ch]->SR2;
             I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
             I2C_vFinish(ch, I2C_OK);
         }
+        else if (I2C_xfer[ch].op == I2C_OP_READ)
+        {
+            if (I2C_xfer[ch].len == 1U)
+            {
+                I2C_base[ch]->CR1 &= ~I2C_CR1_ACK_MASK;
+                (void)I2C_base[ch]->SR2;
+                I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
+            }
+            else
+            {
+                (void)I2C_base[ch]->SR2;
+            }
+        }
         else
         {
-            /* txe will be fired next */
+            /* I2C_OP_WRITE*/
+            (void)I2C_base[ch]->SR2;
         }
     }
-    else if ((sr1 & I2C_SR1_BTF_MASK) != 0U)
+    else if (((sr1 & I2C_SR1_BTF_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE))
     {
         if (I2C_xfer[ch].idx < I2C_xfer[ch].len)
         {
@@ -366,7 +441,7 @@ static void I2C_vEvIrqHandler(I2C_ch_t ch)
             I2C_vFinish(ch, I2C_OK);
         }
     }
-    else if ((sr1 & I2C_SR1_TXE_MASK) != 0U)
+    else if (((sr1 & I2C_SR1_TXE_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE))
     {
         if (I2C_xfer[ch].idx < I2C_xfer[ch].len)
         {
@@ -375,12 +450,30 @@ static void I2C_vEvIrqHandler(I2C_ch_t ch)
         }
         else
         {
-            I2C_base[ch]->CR2 &= ~I2C_CR2_ITBUFEN_MASK; 
+            I2C_base[ch]->CR2 &= ~I2C_CR2_ITBUFEN_MASK;
+        }
+    }
+    else if (((sr1 & I2C_SR1_RXNE_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_READ))
+    {
+        I2C_xfer[ch].rxBuf[I2C_xfer[ch].idx] = (uint8_t)I2C_base[ch]->DR;
+        I2C_xfer[ch].idx++;
+        if (I2C_xfer[ch].idx == I2C_xfer[ch].len)
+        {
+            I2C_vFinish(ch, I2C_OK);
+        }
+        else if ((I2C_xfer[ch].len - I2C_xfer[ch].idx) == 1U)
+        {
+            I2C_base[ch]->CR1 &= ~I2C_CR1_ACK_MASK;
+            I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
+        }
+        else
+        {
+            /* more bytes to come: ACK stays 1 */
         }
     }
     else
     {
-        
+        /* flag not used by this driver */
     }
 }
 

@@ -2,6 +2,15 @@
 #include "i2c.h"
 #include "rcc.h"
 
+static volatile I2C_errCode_t APP_i2cStatus = I2C_ERROR_COUNT;
+static volatile I2C_errCode_t APP_startStatus = I2C_ERROR_COUNT;
+
+static void APP_vReadyDone(I2C_errCode_t status, uint32_t context)
+{
+    (void)context;
+    APP_i2cStatus = status; 
+}
+
 void APP_vInit(void)
 {
     if (RCC_enuPeriphClkCtrl(RCC_GPIOB, RCC_ENABLE) != RCC_OK)
@@ -10,8 +19,9 @@ void APP_vInit(void)
     }
     if (I2C_enuInit() != I2C_OK)
     {
-        APP_vErrorHandler(); 
+        APP_vErrorHandler();
     }
+    APP_startStatus = I2C_enuIsReadyAsync(I2C_SENSOR, 0x08U, APP_vReadyDone, 0U);
 }
 
 void APP_vErrorHandler(void)

@@ -30,6 +30,7 @@ typedef struct
 static I2C_errCode_t I2C_enuCheckCfg(const I2C_cfg_t *cfg);
 static void          I2C_vEvIrqHandler(I2C_ch_t ch);
 static void          I2C_vErIrqHandler(I2C_ch_t ch);
+static void          I2C_vFinish(I2C_ch_t ch, I2C_errCode_t status);
 
 extern const I2C_cfg_t I2C_cfg[I2C_COUNT];
 
@@ -129,7 +130,7 @@ I2C_errCode_t I2C_enuInit(void)
                     .outType   = GPIO_OUTPUT_OPEN_DRAIN,
                     .speed     = GPIO_SPEED_HIGH,
                     .mode      = GPIO_MODE_ALTERNATE,
-                    .pupd      = GPIO_PUPD_NONE,
+                    .pupd      = GPIO_PUPD_UP,
                     .af        = afs[pin],
                     .initState = GPIO_PIN_STATE_HIGH,
                 };
@@ -222,14 +223,107 @@ I2C_errCode_t I2C_enuInit(void)
     return error;
 }
 
+I2C_errCode_t I2C_enuIsReadyAsync(I2C_id_t id, uint8_t addr, I2C_cbf_t cbf, uint32_t context)
+{
+    I2C_errCode_t error = I2C_OK;
+
+    if ((uint32_t)id >= I2C_COUNT)
+    {
+        error = I2C_INVALID_ID;
+    }
+    else if (addr > I2C_ADDR_7BIT_MAX)
+    {
+        error = I2C_INVALID_ADDR;
+    }
+    else if (cbf == NULL)
+    {
+        error = I2C_NULLPTR;
+    }
+    else
+    {
+        const I2C_ch_t ch = I2C_cfg[id].channel;
+
+        if (I2C_xfer[ch].busy != 0U)
+        {
+            error = I2C_BUSY;
+        }
+        else if ((I2C_base[ch]->SR2 & I2C_SR2_BUSY_MASK) != 0U)
+        {
+            error = I2C_BUS_BUSY;
+        }
+        else
+        {
+            I2C_xfer[ch].addr    = addr;
+            I2C_xfer[ch].cbf     = cbf;
+            I2C_xfer[ch].context = context;
+            I2C_xfer[ch].busy    = 1U;
+            I2C_xfer[ch].op      = I2C_OP_IS_READY;
+            I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK;
+            I2C_base[ch]->CR1 |= I2C_CR1_START_MASK;
+        }
+    }
+    return error;
+}
+
+static void I2C_vFinish(I2C_ch_t ch, I2C_errCode_t status)
+{
+    const I2C_cbf_t cbf     = I2C_xfer[ch].cbf;
+    const uint32_t  context = I2C_xfer[ch].context;
+
+    I2C_base[ch]->CR2 &= ~(I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK);
+    I2C_xfer[ch].busy = 0U;
+
+    if (cbf != NULL)
+    {
+        cbf(status, context);
+    }
+}
+
 static void I2C_vEvIrqHandler(I2C_ch_t ch)
 {
-    (void)ch;
+    const uint32_t sr1 = I2C_base[ch]->SR1;
+    if ((sr1 & I2C_SR1_SB_MASK) != 0U)
+    {
+        I2C_base[ch]->DR = ((uint32_t)I2C_xfer[ch].addr << 1U) | I2C_RW_WRITE;
+    }
+    else if ((sr1 & I2C_SR1_ADDR_MASK) != 0U)
+    {
+        /* clear ADDR */
+        (void)I2C_base[ch]->SR2;
+
+        I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
+        I2C_vFinish(ch, I2C_OK);
+    }
+    else
+    {
+    }
 }
 
 static void I2C_vErIrqHandler(I2C_ch_t ch)
 {
-    (void)ch;
+    const uint32_t sr1 = I2C_base[ch]->SR1;
+
+    if ((sr1 & I2C_SR1_AF_MASK) != 0U)
+    {
+        I2C_base[ch]->SR1 = ~I2C_SR1_AF_MASK;
+        I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
+        I2C_vFinish(ch, I2C_NACK);
+    }
+    else if ((sr1 & I2C_SR1_ARLO_MASK) != 0U)
+    {
+        I2C_base[ch]->SR1 = ~I2C_SR1_ARLO_MASK;
+        I2C_vFinish(ch, I2C_ARB_LOST);
+    }
+    else if ((sr1 & I2C_SR1_BERR_MASK) != 0U)
+    {
+        I2C_base[ch]->SR1 = ~I2C_SR1_BERR_MASK;
+        I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK;
+        I2C_vFinish(ch, I2C_BUS_ERROR);
+    }
+    else
+    {
+        /* flag not used by this driver */
+    }
 }
 
 void I2C1_EV_IRQHandler(void)

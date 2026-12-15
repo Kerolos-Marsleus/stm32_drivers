@@ -1,7 +1,5 @@
 #include "app.h"
-#include "hled.h"
 #include "rcc.h"
-#include "board.h"
 #include "hlcd.h"
 
 #define APP_UPTIME_ROW 1U

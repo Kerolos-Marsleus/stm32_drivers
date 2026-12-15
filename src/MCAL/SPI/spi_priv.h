@@ -28,11 +28,9 @@ _Static_assert(offsetof(SPI_reg_t, I2SPR) == 0x20U, "SPI register map mismatch")
 #define SPI_DUMMY_BYTE 0xFF
 /* ---------- SPI_CR1 ---------- */
 #define SPI_CR1_MODE_POS     0U 
-#define SPI_CR1_MODE_MASK    (0x3U << SPI_CR1_MODE_POS)
 #define SPI_CR1_MSTR_POS     2U
 #define SPI_CR1_MSTR_MASK    (1U << SPI_CR1_MSTR_POS)
 #define SPI_CR1_BR_POS       3U 
-#define SPI_CR1_BR_MASK      (0x7U << SPI_CR1_BR_POS)
 #define SPI_CR1_SPE_POS      6U
 #define SPI_CR1_SPE_MASK     (1U << SPI_CR1_SPE_POS)
 #define SPI_CR1_LSBFIRST_POS 7U
@@ -49,7 +47,6 @@ _Static_assert(offsetof(SPI_reg_t, I2SPR) == 0x20U, "SPI register map mismatch")
 
 /* ---------- SPI_CR2 ---------- */
 #define SPI_CR2_RXDMAEN_POS 0U
-#define SPI_CR2_TXDMAEN_POS 1U
 #define SPI_CR2_DMA_POS     SPI_CR2_RXDMAEN_POS 
 #define SPI_CR2_DMA_MASK    (0x3U << SPI_CR2_DMA_POS)
 #define SPI_CR2_SSOE_POS    2U
@@ -59,17 +56,15 @@ _Static_assert(offsetof(SPI_reg_t, I2SPR) == 0x20U, "SPI register map mismatch")
 #define SPI_CR2_ERRIE_MASK  (1U << SPI_CR2_ERRIE_POS)
 #define SPI_CR2_RXNEIE_POS  6U
 #define SPI_CR2_RXNEIE_MASK (1U << SPI_CR2_RXNEIE_POS)
-#define SPI_CR2_TXEIE_POS   7U
 
 /* ---------- SPI_SR ---------- */
 #define SPI_SR_RXNE_POS    0U
 #define SPI_SR_RXNE_MASK   (1U << SPI_SR_RXNE_POS)
 #define SPI_SR_TXE_POS     1U
-#define SPI_SR_UDR_POS     3U
+#define SPI_SR_TXE_MASK    (1U << SPI_SR_TXE_POS)
 #define SPI_SR_CRCERR_POS  4U
 #define SPI_SR_MODF_POS    5U
 #define SPI_SR_OVR_POS     6U
-#define SPI_SR_BSY_POS     7U
 #define SPI_SR_FRE_POS     8U
 #define SPI_SR_CRCERR_MASK (1U << SPI_SR_CRCERR_POS)
 #define SPI_SR_MODF_MASK   (1U << SPI_SR_MODF_POS)
@@ -77,7 +72,5 @@ _Static_assert(offsetof(SPI_reg_t, I2SPR) == 0x20U, "SPI register map mismatch")
 #define SPI_SR_FRE_MASK    (1U << SPI_SR_FRE_POS)
 #define SPI_SR_ERR_MASK (SPI_SR_MODF_MASK | SPI_SR_OVR_MASK | SPI_SR_CRCERR_MASK | SPI_SR_FRE_MASK)
 
-/* ---------- SPI_CRCPR ---------- */
-#define SPI_CRCPR_MASK 0xFFFFU
 
 #endif /* SPI_PRIV_H */

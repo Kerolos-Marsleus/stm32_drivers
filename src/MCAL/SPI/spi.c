@@ -241,12 +241,12 @@ SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData
     {
         ch = SPI_cfg[id].channel;
 
-        while ((((uint32_t)SPI_base[ch]->SR >> SPI_SR_TXE_POS) & 0x1U) == 0U)
+        while ((SPI_base[ch]->SR & SPI_SR_TXE_MASK) == 0U)
         {
             /* wait */
         }
         SPI_base[ch]->DR = txData;
-        while ((((uint32_t)SPI_base[ch]->SR >> SPI_SR_RXNE_POS) & 0x1U) == 0U)
+        while ((SPI_base[ch]->SR & SPI_SR_RXNE_MASK) == 0U)
         {
             /*wait*/
         }

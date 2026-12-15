@@ -80,11 +80,9 @@ _Static_assert(offsetof(I2C_reg_t, FLTR) == 0x24U, "I2C register map mismatch");
 
 /* ---- CCR ---- */
 #define I2C_CCR_CCR_POS  (0U)
-#define I2C_CCR_DUTY_POS (14U)
 #define I2C_CCR_FS_POS   (15U)
 
 #define I2C_CCR_CCR_MASK  (0xFFFUL << I2C_CCR_CCR_POS)
-#define I2C_CCR_DUTY_MASK (1UL << I2C_CCR_DUTY_POS)
 #define I2C_CCR_FS_MASK   (1UL << I2C_CCR_FS_POS)
 
 /* ---- protocol / timing limits (UM10204, RM0368 §18.6.8–9) ---- */

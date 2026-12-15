@@ -45,11 +45,11 @@ _Static_assert(offsetof(UART_reg_t, GTPR) == 0x18U, "UART register map mismatch"
 #define UART_CR1_OVER8_POS      15U   
 #define UART_CR1_CFG_MASK       (1U << UART_CR1_OVER8_POS) | (1U << UART_CR1_M_POS) | (3U << UART_CR1_PS_POS) | (3U << UART_CR1_RE_POS)
 
-// /* CR2 bits */
+/* CR2 bits */
 #define UART_CR2_STOP_POS       12U  
 #define UART_CR2_STOP_MASK      (3U << UART_CR2_STOP_POS)
 
-// /* BRR fields */
+/* BRR fields */
 #define UART_BRR_MANTISSA_POS   4U   
 #define UART_BRR_MANTISSA_MAX   4095U
 

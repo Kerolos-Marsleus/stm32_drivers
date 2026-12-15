@@ -70,7 +70,7 @@ _Static_assert(offsetof(ADC_commonReg_t, CCR) == 0x04U, "ADC common register map
 
 /* ---- SQR1 / SQR3: 5 bits per sequence slot ---- */
 #define ADC_SQR1_L_POS     (20U)
-#define ADC_SQR1_L_MASK    (0xFL << ADC_SQR1_L_POS)
+#define ADC_SQR1_L_MASK    (0xFUL << ADC_SQR1_L_POS)
 #define ADC_SQR3_SQ1_POS   (0U)  
 #define ADC_SQR3_SQ1_MASK  (0x1FUL << ADC_SQR3_SQ1_POS)
 
@@ -81,7 +81,7 @@ _Static_assert(offsetof(ADC_commonReg_t, CCR) == 0x04U, "ADC common register map
 #define ADC_CCR_ADCPRE_POS  (16U)
 #define ADC_CCR_TSVREFE_POS (23U)
 
-#define ADC_CCR_ADCPRE_MASK  (0x3L << ADC_CCR_ADCPRE_POS)
+#define ADC_CCR_ADCPRE_MASK  (0x3UL << ADC_CCR_ADCPRE_POS)
 #define ADC_CCR_TSVREFE_MASK (1UL << ADC_CCR_TSVREFE_POS)
 
 #define ADC_T_STARTUP_US (10U)

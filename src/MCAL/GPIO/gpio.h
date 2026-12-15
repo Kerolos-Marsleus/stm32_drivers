@@ -85,6 +85,13 @@ typedef enum
 
 typedef struct
 {
+    GPIO_port_t port;
+    GPIO_pin_t  pin;
+} GPIO_pinId_t;
+
+
+typedef struct
+{
     GPIO_port_t        port;
     GPIO_pin_t         pin;
     GPIO_mode_t        mode;

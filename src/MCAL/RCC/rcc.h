@@ -162,7 +162,7 @@ RCC_errCode_t RCC_enuAPBPrescalerSet(RCC_bus_t Bus, RCC_apbDiv_t Div);
 RCC_errCode_t RCC_enuPLLConfig(const RCC_pllCfg_t *Ptr_CFG);
 RCC_errCode_t RCC_enuSysClkFreqGet(uint32_t *Ptr_Clk_freq);
 RCC_errCode_t RCC_enuHclkFreqGet(uint32_t *ptr_Hclk_freq);
-
+RCC_errCode_t RCC_enuApbClkFreqGet(RCC_bus_t Bus, uint32_t *ptr_Apb_freq);
 #ifdef __cplusplus
 }
 #endif

@@ -8,8 +8,8 @@ static volatile uint8_t HSERIAL_u8TxBusy[HSERIAL_COUNT];
 static HSERIAL_cbf_t HSERIAL_rxCbf[HSERIAL_COUNT];
 static volatile uint8_t HSERIAL_u8RxBusy[HSERIAL_COUNT];
 
-static void HSERIAL_vTxDmaDone(uint32_t context);
-static void HSERIAL_vRxDmaDone(uint32_t context);
+static void HSERIAL_vTxDmaDone(DMA_errCode_t status, uint32_t context);
+static void HSERIAL_vRxDmaDone(DMA_errCode_t status, uint32_t context);
 
 HSERIAL_errCode_t HSERIAL_enuInit(void)
 {
@@ -86,7 +86,7 @@ HSERIAL_errCode_t HSERIAL_enuInit(void)
     return error;
 }
 
-static void HSERIAL_vTxDmaDone(uint32_t context)
+static void HSERIAL_vTxDmaDone(DMA_errCode_t status, uint32_t context)
 {
     HSERIAL_id_t id = (HSERIAL_id_t)context;
     if ((uint32_t)id < HSERIAL_COUNT)
@@ -98,7 +98,7 @@ static void HSERIAL_vTxDmaDone(uint32_t context)
         }
     }
 }
-static void HSERIAL_vRxDmaDone(uint32_t context)
+static void HSERIAL_vRxDmaDone(DMA_errCode_t status, uint32_t context)
 {
     HSERIAL_id_t id = (HSERIAL_id_t)context;
     if ((uint32_t)id < HSERIAL_COUNT)

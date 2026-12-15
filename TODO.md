@@ -16,8 +16,14 @@
 - [ ] Learn the build: platformio.ini, envs, -I, build_src_filter, compile vs link
 - [ ] HLCD: robust re-init after MCU-only reset (0x3 ×3, HD44780 fig. 23/24, >4.1 ms after the first)
 - RCC: add RCC_enuBusClkFreqGet(bus) (decode HPRE + PPRE1/2 in RCC_CFGR, §6.3.3); UART must use the bus clock, not a #define
-
 UART RX: DMA + IDLE detection
+## UART
+- [ ] SendBreak API (CR1.SBK) — needed for LIN headers
+- [ ] EIE (CR3) — report FE/NF/ORE errors during DMA RX
+- [ ] Config-selectable interrupt mask (error interrupts only; TXE/TC stay driver-owned)
+- [ ] HLCD: intermittent blank LCD at startup — find which start type fails (power-on / reset button / after flash)
+- [ ] HLCD: framebuffer (2x16 shadow of DDRAM) so apps never hit the queue limit
+-NEXT (calculator): move R2/R3 → PB6/PB7 · add README/WIRING/wiring.svg · blank-file rebuild · merge to main
 UART: replace UART_pinCfg_t with GPIO_pinId_t
 
 - HSPI: TX DMA stream errors are not reported. On TEIF the TX stream stops,
@@ -26,3 +32,5 @@ UART: replace UART_pinCfg_t with GPIO_pinId_t
 
 -ADC use only one conversion at a time by sqr3 conversion one -> i want it to use up to the 16 converstions
 - clean unused masks in drivers
+
+- DMA: report transfer errors (TEIF) to the app; HW clears EN on error (RM0368 §9.3.15), currently only the flag is cleared

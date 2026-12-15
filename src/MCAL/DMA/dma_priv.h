@@ -1,7 +1,7 @@
 #ifndef DMA_PRIV_H
 #define DMA_PRIV_H
 #include <stdint.h>
-
+#include <stddef.h>
 typedef struct
 {
     volatile uint32_t CR;
@@ -21,13 +21,17 @@ typedef struct
     DMA_streamReg_t   S[8];
 } DMA_reg_t;
 
+_Static_assert(offsetof(DMA_streamReg_t, FCR) == 0x14U, "DMA stream register map mismatch");
+_Static_assert(sizeof(DMA_streamReg_t) == 0x18U, "DMA stream size mismatch");
+_Static_assert(offsetof(DMA_reg_t, S) == 0x10U, "DMA register map mismatch");
+
 #define DMA_DMA1_BASE 0x40026000U
 #define DMA_DMA2_BASE 0x40026400U
 
 #define DMA_SXCR_EN_POS    0U
 #define DMA_SXCR_EN_MASK   (1U << DMA_SXCR_EN_POS)
-#define DMA_SXCR_TEIE_POS  2U /* transfer error interrupt   */
-#define DMA_SXCR_TCIE_POS  4U /* transfer complete interrupt */
+#define DMA_SXCR_TEIE_POS  2U 
+#define DMA_SXCR_TCIE_POS  4U 
 #define DMA_SXCR_TCIE_MASK (1U << DMA_SXCR_TCIE_POS)
 #define DMA_SXCR_DIR_POS   6U
 #define DMA_SXCR_CIRC_POS  8U
@@ -40,6 +44,6 @@ typedef struct
 #define DMA_SXCR_CHSEL_POS 25U
 
 #define DMA_FLAG_CLEAR_MASK  0x3DU
-#define DMA_FLAG_TCIF_OFFSET 5U /* inside a stream's 6-bit group */
+#define DMA_FLAG_TCIF_OFFSET 5U 
 #define DMA_FLAG_TEIF_OFFSET 3U
 #endif /* DMA_PRIV_H */

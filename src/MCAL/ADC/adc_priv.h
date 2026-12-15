@@ -2,6 +2,7 @@
 #define ADC_PRIV_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 typedef struct
 {
@@ -33,71 +34,54 @@ typedef struct
     volatile uint32_t CCR;
 } ADC_commonReg_t;
 
+_Static_assert(offsetof(ADC_reg_t, DR) == 0x4CU, "ADC register map mismatch");
+_Static_assert(offsetof(ADC_commonReg_t, CCR) == 0x04U, "ADC common register map mismatch");
+
 #define ADC_ADC1_BASE   (0x40012000UL)
 #define ADC_COMMON_BASE (0x40012300UL)
 
-// /* ---- SR ---- */
-// #define ADC_SR_AWD_POS   (0U)
+/* ---- SR ---- */
 #define ADC_SR_EOC_POS   (1U)
-// #define ADC_SR_JEOC_POS  (2U)
-// #define ADC_SR_JSTRT_POS (3U)
-// #define ADC_SR_STRT_POS  (4U)
 #define ADC_SR_OVR_POS   (5U)
 
 #define ADC_SR_EOC_MASK (1UL << ADC_SR_EOC_POS)
 #define ADC_SR_OVR_MASK (1UL << ADC_SR_OVR_POS)
 
-// /* ---- CR1 ---- */
+/* ---- CR1 ---- */
 #define ADC_CR1_EOCIE_POS (5U)
-// #define ADC_CR1_SCAN_POS  (8U)
 #define ADC_CR1_RES_POS   (24U)
-// #define ADC_CR1_OVRIE_POS (26U)
 
 #define ADC_CR1_EOCIE_MASK (1UL << ADC_CR1_EOCIE_POS)
-// #define ADC_CR1_SCAN_MASK  (1UL << ADC_CR1_SCAN_POS)
 #define ADC_CR1_RES_MASK   (0x3U << ADC_CR1_RES_POS)
-// #define ADC_CR1_OVRIE_MASK (1UL << ADC_CR1_OVRIE_POS)
 
-// /* ---- CR2 ---- */
+/* ---- CR2 ---- */
 #define ADC_CR2_ADON_POS    (0U)
-// #define ADC_CR2_CONT_POS    (1U)
 #define ADC_CR2_DMA_POS     (8U)
-// #define ADC_CR2_DDS_POS     (9U)
-// #define ADC_CR2_EOCS_POS    (10U)
-// #define ADC_CR2_ALIGN_POS   (11U)
-// #define ADC_CR2_EXTEN_POS   (28U)
 #define ADC_CR2_SWSTART_POS (30U)
 
 #define ADC_CR2_ADON_MASK    (1UL << ADC_CR2_ADON_POS)
-// #define ADC_CR2_CONT_MASK    (1UL << ADC_CR2_CONT_POS)
 #define ADC_CR2_DMA_MASK     (1UL << ADC_CR2_DMA_POS)
-// #define ADC_CR2_DDS_MASK     (1UL << ADC_CR2_DDS_POS)
-// #define ADC_CR2_EOCS_MASK    (1UL << ADC_CR2_EOCS_POS)
-// #define ADC_CR2_ALIGN_MASK   (1UL << ADC_CR2_ALIGN_POS)
-// #define ADC_CR2_EXTEN_MASK   (0x3UL << ADC_CR2_EXTEN_POS)
 #define ADC_CR2_SWSTART_MASK (1UL << ADC_CR2_SWSTART_POS)
 
-// /* ---- SMPR1 / SMPR2: 3 bits per channel ---- */
+/* ---- SMPR1 / SMPR2: 3 bits per channel ---- */
 #define ADC_SMP_WIDTH          (3U)
 #define ADC_SMP_FIELD_MASK     (0x7U)
 #define ADC_SMPR1_FIRST_CH     (10U) 
 
-// /* ---- SQR1 / SQR3: 5 bits per sequence slot ---- */
+/* ---- SQR1 / SQR3: 5 bits per sequence slot ---- */
 #define ADC_SQR1_L_POS     (20U)
 #define ADC_SQR1_L_MASK    (0xFL << ADC_SQR1_L_POS)
 #define ADC_SQR3_SQ1_POS   (0U)  
 #define ADC_SQR3_SQ1_MASK  (0x1FUL << ADC_SQR3_SQ1_POS)
 
-// /* ---- DR ---- */
+/* ---- DR ---- */
 #define ADC_DR_DATA_MASK (0xFFFFUL)
 
-// /* ---- Common CCR ---- */
+/* ---- Common CCR ---- */
 #define ADC_CCR_ADCPRE_POS  (16U)
-// #define ADC_CCR_VBATE_POS   (22U)
 #define ADC_CCR_TSVREFE_POS (23U)
 
 #define ADC_CCR_ADCPRE_MASK  (0x3L << ADC_CCR_ADCPRE_POS)
-// #define ADC_CCR_VBATE_MASK   (1UL << ADC_CCR_VBATE_POS)
 #define ADC_CCR_TSVREFE_MASK (1UL << ADC_CCR_TSVREFE_POS)
 
 #define ADC_T_STARTUP_US (10U)

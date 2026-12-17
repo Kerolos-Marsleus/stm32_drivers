@@ -182,6 +182,73 @@ UART_errCode_t UART_enuInit(void)
     }
     return error;
 }
+static UART_errCode_t UART_enuStartTx(UART_CH_t ch, const uint8_t *buf, uint16_t len,
+                                      UART_cbf_t cbf, UART_cbfCtx_t cbfCtx, uint32_t context)
+{
+    UART_errCode_t error = UART_OK;
+    if (buf == NULL)
+    {
+        error = UART_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = UART_INVALID_LEN;
+    }
+    else if (((uint32_t)UART_dir[ch] & UART_DIR_TX_MASK) == 0U)
+    {
+        error = UART_INVALID_CFG;
+    }
+    else if (UART_tx[ch].busy != 0U)
+    {
+        error = UART_BUSY;
+    }
+    else
+    {
+        UART_tx[ch].buf     = buf;
+        UART_tx[ch].cbf     = cbf;
+        UART_tx[ch].cbfCtx  = cbfCtx;
+        UART_tx[ch].context = context;
+        UART_tx[ch].len     = len;
+        UART_tx[ch].idx     = 0U;
+        UART_tx[ch].busy    = 1U;
+        UART_base[ch]->CR1 |= (UART_CR1_TXEIE_MASK);
+    }
+    return error;
+}
+
+static UART_errCode_t UART_enuStartRx(UART_CH_t ch, uint8_t *buf, uint16_t len, UART_cbf_t cbf,
+                                      UART_cbfCtx_t cbfCtx, uint32_t context)
+{
+    UART_errCode_t error = UART_OK;
+    if (buf == NULL)
+    {
+        error = UART_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = UART_INVALID_LEN;
+    }
+    else if (((uint32_t)UART_dir[ch] & UART_DIR_RX_MASK) == 0U)
+    {
+        error = UART_INVALID_CFG;
+    }
+    else if (UART_rx[ch].busy != 0U)
+    {
+        error = UART_BUSY;
+    }
+    else
+    {
+        UART_rx[ch].buf     = buf;
+        UART_rx[ch].cbf     = cbf;
+        UART_rx[ch].cbfCtx  = cbfCtx;
+        UART_rx[ch].context = context;
+        UART_rx[ch].len     = len;
+        UART_rx[ch].idx     = 0U;
+        UART_rx[ch].busy    = 1U;
+        UART_base[ch]->CR1 |= (UART_CR1_RXNEIE_MASK);
+    }
+    return error;
+}
 
 UART_errCode_t UART_enuSendBufAsync(UART_id_t id, const uint8_t *buf, uint16_t len, UART_cbf_t cbf)
 {
@@ -190,39 +257,13 @@ UART_errCode_t UART_enuSendBufAsync(UART_id_t id, const uint8_t *buf, uint16_t l
     {
         error = UART_INVALID_ID;
     }
-    else if (buf == NULL)
-    {
-        error = UART_NULLPTR;
-    }
-    else if (len == 0U)
-    {
-        error = UART_INVALID_LEN;
-    }
-    else if ((UART_cfg[id].direction & UART_DIR_TX_MASK) == 0U)
-    {
-        error = UART_INVALID_CFG;
-    }
     else
     {
-        UART_CH_t ch = UART_cfg[id].channel;
-        if (UART_tx[ch].busy != 0U)
-        {
-            error = UART_BUSY;
-        }
-        else
-        {
-            UART_tx[ch].buf     = buf;
-            UART_tx[ch].cbf     = cbf;
-            UART_tx[ch].cbfCtx  = NULL;
-            UART_tx[ch].context = 0U;
-            UART_tx[ch].len     = len;
-            UART_tx[ch].idx     = 0U;
-            UART_tx[ch].busy    = 1U;
-            UART_base[ch]->CR1 |= (UART_CR1_TXEIE_MASK);
-        }
+        error = UART_enuStartTx(UART_cfg[id].channel, buf, len, cbf, NULL, 0U);
     }
     return error;
 }
+
 UART_errCode_t UART_enuRecvBufAsync(UART_id_t id, uint8_t *buf, uint16_t len, UART_cbf_t cbf)
 {
     UART_errCode_t error = UART_OK;
@@ -230,36 +271,59 @@ UART_errCode_t UART_enuRecvBufAsync(UART_id_t id, uint8_t *buf, uint16_t len, UA
     {
         error = UART_INVALID_ID;
     }
-    else if (buf == NULL)
+    else
     {
-        error = UART_NULLPTR;
+        error = UART_enuStartRx(UART_cfg[id].channel, buf, len, cbf, NULL, 0U);
     }
-    else if (len == 0U)
+    return error;
+}
+
+UART_errCode_t UART_enuSendBufAsyncCh(UART_CH_t ch, const uint8_t *buf, uint16_t len,
+                                      UART_cbfCtx_t cbf, uint32_t context)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
     {
-        error = UART_INVALID_LEN;
+        error = UART_INVALID_ID;
     }
-    else if ((UART_cfg[id].direction & UART_DIR_RX_MASK) == 0U)
+    else
+    {
+        error = UART_enuStartTx(ch, buf, len, NULL, cbf, context);
+    }
+    return error;
+}
+
+UART_errCode_t UART_enuRecvBufAsyncCh(UART_CH_t ch, uint8_t *buf, uint16_t len, UART_cbfCtx_t cbf,
+                                      uint32_t context)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else
+    {
+        error = UART_enuStartRx(ch, buf, len, NULL, cbf, context);
+    }
+    return error;
+}
+UART_errCode_t UART_enuSetDmaCh(UART_CH_t ch, UART_dma_t dma)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if (((uint32_t)dma & ~(uint32_t)UART_dir[ch]) != 0U)
     {
         error = UART_INVALID_CFG;
     }
     else
     {
-        UART_CH_t ch = UART_cfg[id].channel;
-        if (UART_rx[ch].busy != 0U)
-        {
-            error = UART_BUSY;
-        }
-        else
-        {
-            UART_rx[ch].buf     = buf;
-            UART_rx[ch].cbf     = cbf;
-            UART_rx[ch].cbfCtx  = NULL;
-            UART_rx[ch].context = 0U;
-            UART_rx[ch].len     = len;
-            UART_rx[ch].idx     = 0U;
-            UART_rx[ch].busy    = 1U;
-            UART_base[ch]->CR1 |= (UART_CR1_RXNEIE_MASK);
-        }
+        uint32_t cr3 = UART_base[ch]->CR3;
+        cr3 &= ~(UART_CR3_DMA_MASK);
+        cr3 |= ((uint32_t)dma << UART_CR3_DMAR_POS);
+        UART_base[ch]->CR3 = cr3;
     }
     return error;
 }
@@ -271,17 +335,27 @@ UART_errCode_t UART_enuSetDma(UART_id_t id, UART_dma_t dma)
     {
         error = UART_INVALID_ID;
     }
-    else if (((uint32_t)dma & ~(uint32_t)UART_cfg[id].direction) != 0U)
+    else
     {
-        error = UART_INVALID_CFG;
+        error = UART_enuSetDmaCh(UART_cfg[id].channel, dma);
+    }
+    return error;
+}
+
+UART_errCode_t UART_enuGetDataRegAddrCh(UART_CH_t ch, uint32_t *ptr_addr)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if (ptr_addr == NULL)
+    {
+        error = UART_NULLPTR;
     }
     else
     {
-        UART_CH_t ch  = UART_cfg[id].channel;
-        uint32_t  cr3 = UART_base[ch]->CR3;
-        cr3 &= ~(UART_CR3_DMA_MASK);
-        cr3 |= ((uint32_t)dma << UART_CR3_DMAR_POS);
-        UART_base[ch]->CR3 = cr3;
+        *ptr_addr = (uint32_t)&UART_base[ch]->DR;
     }
     return error;
 }
@@ -293,14 +367,9 @@ UART_errCode_t UART_enuGetDataRegAddr(UART_id_t id, uint32_t *ptr_addr)
     {
         error = UART_INVALID_ID;
     }
-    else if (ptr_addr == NULL)
-    {
-        error = UART_NULLPTR;
-    }
     else
     {
-        UART_CH_t ch = UART_cfg[id].channel;
-        *ptr_addr    = (uint32_t)&UART_base[ch]->DR;
+        error = UART_enuGetDataRegAddrCh(UART_cfg[id].channel, ptr_addr);
     }
     return error;
 }
@@ -341,18 +410,25 @@ static void UART_vIrqHandler(UART_CH_t ch)
     if (((UART_base[ch]->CR1 & UART_CR1_RXNEIE_MASK) != 0U) &&
         ((UART_base[ch]->SR & UART_SR_RXNE_MASK) != 0U))
     {
-        UART_cbf_t    cbf     = UART_rx[ch].cbf;
-        UART_cbfCtx_t cbfCtx  = UART_rx[ch].cbfCtx;
-        uint32_t      context = UART_rx[ch].context;
-        UART_base[ch]->CR1    = (UART_base[ch]->CR1 & ~UART_CR1_RXNEIE_MASK);
-        UART_rx[ch].busy      = 0U;
-        if (cbfCtx != NULL)
+        if (UART_rx[ch].idx < UART_rx[ch].len)
         {
-            cbfCtx(UART_OK, context);
+            UART_rx[ch].buf[UART_rx[ch].idx++] = (uint8_t)UART_base[ch]->DR;
         }
-        else if (cbf != NULL)
+        if (UART_rx[ch].idx == UART_rx[ch].len)
         {
-            cbf();
+            UART_cbf_t    cbf     = UART_rx[ch].cbf;
+            UART_cbfCtx_t cbfCtx  = UART_rx[ch].cbfCtx;
+            uint32_t      context = UART_rx[ch].context;
+            UART_base[ch]->CR1    = (UART_base[ch]->CR1 & ~UART_CR1_RXNEIE_MASK);
+            UART_rx[ch].busy      = 0U;
+            if (cbfCtx != NULL)
+            {
+                cbfCtx(UART_OK, context);
+            }
+            else if (cbf != NULL)
+            {
+                cbf();
+            }
         }
     }
 }

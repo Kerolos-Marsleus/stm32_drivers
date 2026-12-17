@@ -136,8 +136,7 @@ SPI_errCode_t SPI_enuInitCh(const SPI_cfg_t *cfg)
     {
         /* cr1 and cr2 initialized with 0s */
         cr1 = ((uint32_t)cfg->mode << SPI_CR1_MODE_POS) |
-              ((uint32_t)cfg->role << SPI_CR1_MSTR_POS) |
-              ((uint32_t)cfg->baud << SPI_CR1_BR_POS) |
+              ((uint32_t)cfg->role << SPI_CR1_MSTR_POS) | ((uint32_t)cfg->baud << SPI_CR1_BR_POS) |
               ((uint32_t)cfg->bitOrder << SPI_CR1_LSBFIRST_POS) |
               ((uint32_t)cfg->frame << SPI_CR1_DFF_POS);
 
@@ -270,14 +269,12 @@ SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData
 
     return error;
 }
-
-SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
-                                   SPI_cbf_t cbf, uint32_t context)
+SPI_errCode_t SPI_enuTransferAsyncCh(SPI_ch_t ch, const uint8_t *txBuf, uint8_t *rxBuf,
+                                     uint16_t len, SPI_cbf_t cbf, uint32_t context)
 {
     SPI_errCode_t error = SPI_OK;
-    SPI_ch_t      ch    = SPI_CH_1;
 
-    if (id >= SPI_COUNT)
+    if ((uint32_t)ch >= (uint32_t)SPI_CH_COUNT)
     {
         error = SPI_INVALID_ID;
     }
@@ -289,40 +286,55 @@ SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *r
     {
         error = SPI_ZERO_LENGTH;
     }
+    else if ((SPI_base[ch]->CR1 & SPI_CR1_SPE_MASK) == 0U)
+    {
+        error = SPI_INVALID_CFG;
+    }
+    else if (SPI_xfer[ch].busy != 0U)
+    {
+        error = SPI_BUSY;
+    }
     else
     {
-        ch = SPI_cfg[id].channel;
+        SPI_xfer[ch].busy    = 1U;
+        SPI_xfer[ch].cbf     = cbf;
+        SPI_xfer[ch].idx     = 0U;
+        SPI_xfer[ch].len     = len;
+        SPI_xfer[ch].rxBuf   = rxBuf;
+        SPI_xfer[ch].txBuf   = txBuf;
+        SPI_xfer[ch].context = context;
+        /* 2. enable RXNEIE */
+        SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK;
 
-        if (SPI_xfer[ch].busy != 0U)
-        {
-            error = SPI_BUSY;
-        }
-        else
-        {
-            SPI_xfer[ch].busy    = 1U;
-            SPI_xfer[ch].cbf     = cbf;
-            SPI_xfer[ch].idx     = 0U;
-            SPI_xfer[ch].len     = len;
-            SPI_xfer[ch].rxBuf   = rxBuf;
-            SPI_xfer[ch].txBuf   = txBuf;
-            SPI_xfer[ch].context = context;
-            /* 2. enable RXNEIE */
-            SPI_base[ch]->CR2 |= SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK;
-
-            /* 3. write the first byte (txBuf[0], or 0xFF if txBuf == NULL)          */
-            SPI_base[ch]->DR = ((txBuf != NULL) ? txBuf[0] : SPI_DUMMY_BYTE);
-        }
+        /* 3. write the first byte (txBuf[0], or 0xFF if txBuf == NULL)          */
+        SPI_base[ch]->DR = ((txBuf != NULL) ? txBuf[0] : SPI_DUMMY_BYTE);
     }
 
     return error;
 }
 
-SPI_errCode_t SPI_enuSetDma(SPI_id_t id, SPI_dma_t dma)
+SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
+                                   SPI_cbf_t cbf, uint32_t context)
 {
     SPI_errCode_t error = SPI_OK;
-    SPI_ch_t      ch    = SPI_CH_1;
 
     if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else
+    {
+        error = SPI_enuTransferAsyncCh(SPI_cfg[id].channel, txBuf, rxBuf, len, cbf, context);
+    }
+
+    return error;
+}
+
+SPI_errCode_t SPI_enuSetDmaCh(SPI_ch_t ch, SPI_dma_t dma)
+{
+    SPI_errCode_t error = SPI_OK;
+
+    if ((uint32_t)ch >= (uint32_t)SPI_CH_COUNT)
     {
         error = SPI_INVALID_ID;
     }
@@ -332,13 +344,47 @@ SPI_errCode_t SPI_enuSetDma(SPI_id_t id, SPI_dma_t dma)
     }
     else
     {
-        ch = SPI_cfg[id].channel;
-
         /* RXDMAEN = bit 0, TXDMAEN = bit 1: the enum value is the bit pattern */
         uint32_t cr2 = SPI_base[ch]->CR2;
         cr2 &= ~SPI_CR2_DMA_MASK;
         cr2 |= ((uint32_t)dma << SPI_CR2_DMA_POS);
         SPI_base[ch]->CR2 = cr2;
+    }
+
+    return error;
+}
+
+SPI_errCode_t SPI_enuSetDma(SPI_id_t id, SPI_dma_t dma)
+{
+    SPI_errCode_t error = SPI_OK;
+
+    if (id >= SPI_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else
+    {
+        error = SPI_enuSetDmaCh(SPI_cfg[id].channel, dma);
+    }
+
+    return error;
+}
+
+SPI_errCode_t SPI_enuGetDataRegAddrCh(SPI_ch_t ch, uint32_t *addr)
+{
+    SPI_errCode_t error = SPI_OK;
+
+    if ((uint32_t)ch >= (uint32_t)SPI_CH_COUNT)
+    {
+        error = SPI_INVALID_ID;
+    }
+    else if (addr == NULL)
+    {
+        error = SPI_NULLPTR;
+    }
+    else
+    {
+        *addr = (uint32_t)&SPI_base[ch]->DR;
     }
 
     return error;
@@ -352,18 +398,13 @@ SPI_errCode_t SPI_enuGetDataRegAddr(SPI_id_t id, uint32_t *addr)
     {
         error = SPI_INVALID_ID;
     }
-    else if (addr == NULL)
-    {
-        error = SPI_NULLPTR;
-    }
     else
     {
-        *addr = (uint32_t)&SPI_base[SPI_cfg[id].channel]->DR;
+        error = SPI_enuGetDataRegAddrCh(SPI_cfg[id].channel, addr);
     }
 
     return error;
 }
-
 static void SPI_vIrqHandler(SPI_ch_t ch)
 {
     uint32_t sr = SPI_base[ch]->SR;
@@ -401,11 +442,13 @@ static void SPI_vIrqHandler(SPI_ch_t ch)
             }
         }
 
+        SPI_cbf_t cbf     = SPI_xfer[ch].cbf;
+        uint32_t  context = SPI_xfer[ch].context;
         SPI_base[ch]->CR2 &= ~(SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK);
         SPI_xfer[ch].busy = 0U;
-        if (SPI_xfer[ch].cbf != NULL)
+        if (cbf != NULL)
         {
-            SPI_xfer[ch].cbf(error,SPI_xfer[ch].context);
+            cbf(error, context);
         }
     }
     else
@@ -430,11 +473,13 @@ static void SPI_vIrqHandler(SPI_ch_t ch)
             }
             else
             {
+                SPI_cbf_t cbf     = SPI_xfer[ch].cbf;
+                uint32_t  context = SPI_xfer[ch].context;
                 SPI_base[ch]->CR2 &= ~(SPI_CR2_RXNEIE_MASK | SPI_CR2_ERRIE_MASK);
                 SPI_xfer[ch].busy = 0U;
-                if (SPI_xfer[ch].cbf != NULL)
+                if (cbf != NULL)
                 {
-                    SPI_xfer[ch].cbf(SPI_OK,SPI_xfer[ch].context);
+                    cbf(SPI_OK, context);
                 }
             }
         }

@@ -1,7 +1,7 @@
 #ifndef SPI_H
 #define SPI_H
 #include "gpio.h"
-#include "spi_cfg.h"    
+#include "spi_cfg.h"
 typedef enum
 {
     SPI_CH_1 = 0,
@@ -78,10 +78,10 @@ typedef enum
 typedef enum
 {
     SPI_DMA_NONE  = 0,
-    SPI_DMA_RX    = 1,     /* CR2.RXDMAEN */
-    SPI_DMA_TX    = 2,     /* CR2.TXDMAEN */
+    SPI_DMA_RX    = 1, /* CR2.RXDMAEN */
+    SPI_DMA_TX    = 2, /* CR2.TXDMAEN */
     SPI_DMA_TX_RX = 3
-} SPI_dma_t;    
+} SPI_dma_t;
 
 /* ---------- configuration ---------- */
 typedef struct
@@ -106,18 +106,18 @@ typedef struct
 typedef enum
 {
     SPI_OK = 0,
-    SPI_NULLPTR,     
-    SPI_INVALID_ID,  
-    SPI_INVALID_CFG, 
+    SPI_NULLPTR,
+    SPI_INVALID_ID,
+    SPI_INVALID_CFG,
     SPI_RCC_ERROR,
     SPI_GPIO_ERROR,
     SPI_NVIC_ERROR,
-    SPI_ZERO_LENGTH, 
-    SPI_BUSY,        
-    SPI_OVERRUN,    
-    SPI_MODE_FAULT,  
-    SPI_CRC_ERROR,   
-    SPI_FRAME_ERROR, 
+    SPI_ZERO_LENGTH,
+    SPI_BUSY,
+    SPI_OVERRUN,
+    SPI_MODE_FAULT,
+    SPI_CRC_ERROR,
+    SPI_FRAME_ERROR,
     SPI_ERROR_COUNT
 } SPI_errCode_t;
 
@@ -129,6 +129,11 @@ SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData
 /* txBuf == NULL → send 0xFF (read only); rxBuf == NULL → discard RX (write only) */
 SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,
                                    SPI_cbf_t cbf, uint32_t context);
+SPI_errCode_t SPI_enuTransferAsyncCh(SPI_ch_t ch, const uint8_t *txBuf, uint8_t *rxBuf,
+                                     uint16_t len, SPI_cbf_t cbf, uint32_t context);
 SPI_errCode_t SPI_enuSetDma(SPI_id_t id, SPI_dma_t dma);
+SPI_errCode_t SPI_enuSetDmaCh(SPI_ch_t ch, SPI_dma_t dma);
+
 SPI_errCode_t SPI_enuGetDataRegAddr(SPI_id_t id, uint32_t *addr);
+SPI_errCode_t SPI_enuGetDataRegAddrCh(SPI_ch_t ch, uint32_t *addr);
 #endif /* SPI_H */

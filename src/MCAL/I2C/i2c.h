@@ -65,6 +65,7 @@ typedef void (*I2C_cbf_t)(I2C_errCode_t status, uint32_t context);
 
 /* addr: 7-bit slave address (0x00–0x7F); the driver adds the R/W bit */
 I2C_errCode_t I2C_enuInit(void);
+I2C_errCode_t I2C_enuInitCh(const I2C_cfg_t *cfg);
 I2C_errCode_t I2C_enuIsReadyAsync(I2C_id_t id, uint8_t addr, I2C_cbf_t cbf, uint32_t context);
 I2C_errCode_t I2C_enuSendAsync(I2C_id_t id, uint8_t addr, const uint8_t *buf, uint16_t len,
                                I2C_stop_t stop, I2C_cbf_t cbf, uint32_t context);

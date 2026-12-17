@@ -92,134 +92,158 @@ static I2C_errCode_t I2C_enuCheckCfg(const I2C_cfg_t *cfg)
 
     return error;
 }
+I2C_errCode_t I2C_enuInitCh(const I2C_cfg_t *cfg)
+{
+    I2C_errCode_t error   = I2C_OK;
+    I2C_ch_t      ch      = I2C_CH_1;
+    uint32_t      freqMhz = 0U;
+    uint32_t      pclk    = 0U;
+
+    if (cfg == NULL)
+    {
+        error = I2C_NULLPTR;
+    }
+    else
+    {
+        error = I2C_enuCheckCfg(cfg);
+    }
+
+    if (error == I2C_OK)
+    {
+        ch = cfg->channel;
+        if (RCC_enuPeriphClkCtrl(I2C_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
+        {
+            error = I2C_RCC_ERROR;
+        }
+    }
+
+    if (error == I2C_OK)
+    {
+        const GPIO_pinId_t *pins[I2C_PIN_COUNT] = {
+            &cfg->sclPin,
+            &cfg->sdaPin,
+        };
+        const GPIO_af_t afs[I2C_PIN_COUNT] = {
+            I2C_sclAf[ch],
+            I2C_sdaAf[ch],
+        };
+
+        for (uint32_t pin = 0U; (pin < I2C_PIN_COUNT) && (error == I2C_OK); ++pin)
+        {
+            GPIO_pinCfg_t pinCfg = {
+                .port      = pins[pin]->port,
+                .pin       = pins[pin]->pin,
+                .outType   = GPIO_OUTPUT_OPEN_DRAIN,
+                .speed     = GPIO_SPEED_HIGH,
+                .mode      = GPIO_MODE_ALTERNATE,
+                .pupd      = GPIO_PUPD_NONE,
+                .af        = afs[pin],
+                .initState = GPIO_PIN_STATE_HIGH,
+            };
+
+            if (GPIO_enuPinInit(&pinCfg) != GPIO_OK)
+            {
+                error = I2C_GPIO_ERROR;
+            }
+        }
+    }
+
+    if (error == I2C_OK)
+    {
+        /* SWRST pulse: frees a bus stuck BUSY after a reset mid-transfer (also clears PE) */
+        I2C_base[ch]->CR1 |= I2C_CR1_SWRST_MASK;
+        I2C_base[ch]->CR1 &= ~I2C_CR1_SWRST_MASK;
+
+        if (RCC_enuApbClkFreqGet(RCC_BUS_APB1, &pclk) != RCC_OK)
+        {
+            error = I2C_RCC_ERROR;
+        }
+        else
+        {
+            freqMhz = pclk / 1000000UL;
+            if ((freqMhz >= I2C_FREQ_MIN_MHZ) && (freqMhz <= I2C_FREQ_MAX_MHZ))
+            {
+                uint32_t cr2 = I2C_base[ch]->CR2;
+                cr2 &= ~I2C_CR2_FREQ_MASK;
+                cr2 |= ((freqMhz << I2C_CR2_FREQ_POS) & I2C_CR2_FREQ_MASK);
+                I2C_base[ch]->CR2 = cr2;
+            }
+            else
+            {
+                error = I2C_INVALID_CFG;
+            }
+        }
+    }
+
+    if (error == I2C_OK)
+    {
+        uint32_t ccr;
+        uint32_t ccrMin;
+
+        if (cfg->speed == I2C_SPEED_STANDARD)
+        {
+            ccr    = pclk / (2UL * I2C_SCL_SM_HZ);
+            ccrMin = I2C_CCR_MIN_SM;
+        }
+        else
+        {
+            const uint32_t div = 3UL * I2C_SCL_FM_HZ;
+            /* round up so SCL never exceeds 400 kHz */
+            ccr    = (pclk + div - 1UL) / div;
+            ccrMin = I2C_CCR_MIN_FM;
+        }
+
+        if ((ccr < ccrMin) || (ccr > I2C_CCR_CCR_MASK))
+        {
+            error = I2C_INVALID_CFG;
+        }
+        else
+        {
+            uint32_t ccrRegValue = (ccr << I2C_CCR_CCR_POS) & I2C_CCR_CCR_MASK;
+            if (cfg->speed == I2C_SPEED_FAST)
+            {
+                ccrRegValue |= I2C_CCR_FS_MASK;
+            }
+            I2C_base[ch]->CCR = ccrRegValue;
+
+            if (cfg->speed == I2C_SPEED_STANDARD)
+            {
+                I2C_base[ch]->TRISE = ((I2C_TRISE_SM_NS * freqMhz) / 1000UL) + 1UL;
+            }
+            else
+            {
+                I2C_base[ch]->TRISE = ((I2C_TRISE_FM_NS * freqMhz) / 1000UL) + 1UL;
+            }
+
+            I2C_base[ch]->CR1 |= I2C_CR1_PE_MASK;
+
+            if (NVIC_enuEnableIRQ(I2C_evIrq[ch]) != NVIC_OK)
+            {
+                error = I2C_NVIC_ERROR;
+            }
+            else if (NVIC_enuEnableIRQ(I2C_erIrq[ch]) != NVIC_OK)
+            {
+                error = I2C_NVIC_ERROR;
+            }
+            else
+            {
+                /* channel ready */
+            }
+        }
+    }
+
+    return error;
+}
 
 I2C_errCode_t I2C_enuInit(void)
 {
     I2C_errCode_t error = I2C_OK;
-    uint32_t      freqMhz;
-    uint32_t      pclk;
+
     for (I2C_id_t id = 0U; (id < I2C_COUNT) && (error == I2C_OK); ++id)
     {
-        I2C_ch_t ch = I2C_CH_1;
-        error       = I2C_enuCheckCfg(&I2C_cfg[id]);
-        if (error == I2C_OK)
-        {
-            ch = I2C_cfg[id].channel;
-            if (RCC_enuPeriphClkCtrl(I2C_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
-            {
-                error = I2C_RCC_ERROR;
-            }
-        }
-
-        if (error == I2C_OK)
-        {
-            const GPIO_pinId_t *pins[I2C_PIN_COUNT] = {
-                &I2C_cfg[id].sclPin,
-                &I2C_cfg[id].sdaPin,
-            };
-            const GPIO_af_t afs[I2C_PIN_COUNT] = {
-                I2C_sclAf[ch],
-                I2C_sdaAf[ch],
-            };
-
-            for (uint32_t pin = 0U; (pin < I2C_PIN_COUNT) && (error == I2C_OK); ++pin)
-            {
-                GPIO_pinCfg_t pinCfg = {
-                    .port      = pins[pin]->port,
-                    .pin       = pins[pin]->pin,
-                    .outType   = GPIO_OUTPUT_OPEN_DRAIN,
-                    .speed     = GPIO_SPEED_HIGH,
-                    .mode      = GPIO_MODE_ALTERNATE,
-                    .pupd      = GPIO_PUPD_NONE,
-                    .af        = afs[pin],
-                    .initState = GPIO_PIN_STATE_HIGH,
-                };
-
-                if (GPIO_enuPinInit(&pinCfg) != GPIO_OK)
-                {
-                    error = I2C_GPIO_ERROR;
-                }
-            }
-        }
-        if (error == I2C_OK)
-        {
-            /* SWRST pulse: frees a bus stuck BUSY after an MCU reset mid-transfer
-                ,this also will clear PE */
-            I2C_base[ch]->CR1 |= I2C_CR1_SWRST_MASK;
-            I2C_base[ch]->CR1 &= ~I2C_CR1_SWRST_MASK;
-
-            if (RCC_enuApbClkFreqGet(RCC_BUS_APB1, &pclk) != RCC_OK)
-            {
-                error = I2C_RCC_ERROR;
-            }
-            else
-            {
-                freqMhz = pclk / 1000000UL;
-                if ((freqMhz >= I2C_FREQ_MIN_MHZ) && (freqMhz <= I2C_FREQ_MAX_MHZ))
-                {
-                    uint32_t cr2 = I2C_base[ch]->CR2;
-                    cr2 &= ~I2C_CR2_FREQ_MASK;
-                    cr2 |= ((freqMhz << I2C_CR2_FREQ_POS) & I2C_CR2_FREQ_MASK);
-                    I2C_base[ch]->CR2 = cr2;
-                }
-                else
-                {
-                    error = I2C_INVALID_CFG;
-                }
-            }
-        }
-        if (error == I2C_OK)
-        {
-            uint32_t ccr;
-            uint32_t ccrMin;
-            if (I2C_cfg[id].speed == I2C_SPEED_STANDARD)
-            {
-                ccr    = pclk / (2UL * I2C_SCL_SM_HZ);
-                ccrMin = I2C_CCR_MIN_SM;
-            }
-            else
-            {
-                uint32_t div = 3UL * I2C_SCL_FM_HZ;
-                /* to ceil the value so that i am not passing the max 400kHz */
-                ccr    = (pclk + div - 1UL) / div;
-                ccrMin = I2C_CCR_MIN_FM;
-            }
-
-            if ((ccr < ccrMin) || (ccr > I2C_CCR_CCR_MASK))
-            {
-                error = I2C_INVALID_CFG;
-            }
-            else
-            {
-                uint32_t ccrRegValue = (ccr << I2C_CCR_CCR_POS) & I2C_CCR_CCR_MASK;
-                if (I2C_cfg[id].speed == I2C_SPEED_FAST)
-                {
-                    ccrRegValue |= I2C_CCR_FS_MASK;
-                }
-                I2C_base[ch]->CCR = ccrRegValue;
-
-                if (I2C_cfg[id].speed == I2C_SPEED_STANDARD)
-                {
-                    I2C_base[ch]->TRISE = (I2C_TRISE_SM_NS * freqMhz / 1000UL) + 1UL;
-                }
-                else
-                {
-                    I2C_base[ch]->TRISE = ((I2C_TRISE_FM_NS * freqMhz) / 1000UL) + 1UL;
-                }
-
-                I2C_base[ch]->CR1 |= I2C_CR1_PE_MASK;
-
-                if (NVIC_enuEnableIRQ(I2C_evIrq[ch]) != NVIC_OK)
-                {
-                    error = I2C_NVIC_ERROR;
-                }
-                else if (NVIC_enuEnableIRQ(I2C_erIrq[ch]) != NVIC_OK)
-                {
-                    error = I2C_NVIC_ERROR;
-                }
-            }
-        }
+        error = I2C_enuInitCh(&I2C_cfg[id]);
     }
+
     return error;
 }
 

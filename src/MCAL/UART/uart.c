@@ -42,6 +42,8 @@ typedef struct
     uint16_t          len;
     volatile uint16_t idx;
     UART_cbf_t        cbf;
+    UART_cbfCtx_t     cbfCtx;
+    uint32_t          context;
     volatile uint8_t  busy;
 } UART_txState_t;
 static UART_txState_t UART_tx[UART_CH_COUNT];
@@ -52,10 +54,14 @@ typedef struct
     uint16_t          len;
     volatile uint16_t idx;
     UART_cbf_t        cbf;
+    UART_cbfCtx_t     cbfCtx;
+    uint32_t          context;
     volatile uint8_t  busy;
 } UART_rxState_t;
 static UART_rxState_t UART_rx[UART_CH_COUNT];
-UART_errCode_t        UART_enuInitCh(const UART_cfg_t *cfg)
+
+static UART_direction_t UART_dir[UART_CH_COUNT];
+UART_errCode_t          UART_enuInitCh(const UART_cfg_t *cfg)
 {
     UART_errCode_t error = UART_OK;
     UART_CH_t      ch    = UART_CH_1;
@@ -158,6 +164,7 @@ UART_errCode_t        UART_enuInitCh(const UART_cfg_t *cfg)
                 ((uint32_t)cfg->direction << UART_CR1_RE_POS);
         UART_base[ch]->CR1 = ctr1;
         UART_base[ch]->CR1 |= (1U << UART_CR1_UE_POS);
+        UART_dir[ch] = cfg->direction;
         if (NVIC_enuEnableIRQ(UART_irq[ch]) != NVIC_OK)
         {
             error = UART_NVIC_ERROR;
@@ -204,11 +211,13 @@ UART_errCode_t UART_enuSendBufAsync(UART_id_t id, const uint8_t *buf, uint16_t l
         }
         else
         {
-            UART_tx[ch].buf  = buf;
-            UART_tx[ch].cbf  = cbf;
-            UART_tx[ch].len  = len;
-            UART_tx[ch].idx  = 0U;
-            UART_tx[ch].busy = 1U;
+            UART_tx[ch].buf     = buf;
+            UART_tx[ch].cbf     = cbf;
+            UART_tx[ch].cbfCtx  = NULL;
+            UART_tx[ch].context = 0U;
+            UART_tx[ch].len     = len;
+            UART_tx[ch].idx     = 0U;
+            UART_tx[ch].busy    = 1U;
             UART_base[ch]->CR1 |= (UART_CR1_TXEIE_MASK);
         }
     }
@@ -242,11 +251,13 @@ UART_errCode_t UART_enuRecvBufAsync(UART_id_t id, uint8_t *buf, uint16_t len, UA
         }
         else
         {
-            UART_rx[ch].buf  = buf;
-            UART_rx[ch].cbf  = cbf;
-            UART_rx[ch].len  = len;
-            UART_rx[ch].idx  = 0U;
-            UART_rx[ch].busy = 1U;
+            UART_rx[ch].buf     = buf;
+            UART_rx[ch].cbf     = cbf;
+            UART_rx[ch].cbfCtx  = NULL;
+            UART_rx[ch].context = 0U;
+            UART_rx[ch].len     = len;
+            UART_rx[ch].idx     = 0U;
+            UART_rx[ch].busy    = 1U;
             UART_base[ch]->CR1 |= (UART_CR1_RXNEIE_MASK);
         }
     }
@@ -312,29 +323,36 @@ static void UART_vIrqHandler(UART_CH_t ch)
     if (((UART_base[ch]->CR1 & UART_CR1_TCIE_MASK) != 0U) &&
         ((UART_base[ch]->SR & UART_SR_TC_MASK) != 0U))
     {
+        UART_cbf_t    cbf     = UART_tx[ch].cbf;
+        UART_cbfCtx_t cbfCtx  = UART_tx[ch].cbfCtx;
+        uint32_t      context = UART_tx[ch].context;
         UART_base[ch]->CR1 &= ~UART_CR1_TCIE_MASK;
         UART_tx[ch].busy = 0U;
-        if (UART_tx[ch].cbf != NULL)
+        if (cbfCtx != NULL)
         {
-            UART_tx[ch].cbf();
+            cbfCtx(UART_OK, context);
+        }
+        else if (cbf != NULL)
+        {
+            cbf();
         }
     }
     // Receiving
     if (((UART_base[ch]->CR1 & UART_CR1_RXNEIE_MASK) != 0U) &&
         ((UART_base[ch]->SR & UART_SR_RXNE_MASK) != 0U))
     {
-        if (UART_rx[ch].idx < UART_rx[ch].len)
+        UART_cbf_t    cbf     = UART_rx[ch].cbf;
+        UART_cbfCtx_t cbfCtx  = UART_rx[ch].cbfCtx;
+        uint32_t      context = UART_rx[ch].context;
+        UART_base[ch]->CR1    = (UART_base[ch]->CR1 & ~UART_CR1_RXNEIE_MASK);
+        UART_rx[ch].busy      = 0U;
+        if (cbfCtx != NULL)
         {
-            UART_rx[ch].buf[UART_rx[ch].idx++] = (uint8_t)UART_base[ch]->DR;
+            cbfCtx(UART_OK, context);
         }
-        if (UART_rx[ch].idx == UART_rx[ch].len)
+        else if (cbf != NULL)
         {
-            UART_base[ch]->CR1 = (UART_base[ch]->CR1 & ~UART_CR1_RXNEIE_MASK);
-            UART_rx[ch].busy   = 0U;
-            if (UART_rx[ch].cbf != NULL)
-            {
-                UART_rx[ch].cbf();
-            }
+            cbf();
         }
     }
 }

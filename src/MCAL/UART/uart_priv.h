@@ -23,7 +23,6 @@ _Static_assert(offsetof(UART_reg_t, GTPR) == 0x18U, "UART register map mismatch"
 
 #define UART_DIR_RX_MASK        0x1U
 #define UART_DIR_TX_MASK        0x2U
-#define UART_CLK_HZ             16000000U
 #define UART_SR_RXNE_POS        5U   
 #define UART_SR_RXNE_MASK       (1U << UART_SR_RXNE_POS)
 #define UART_SR_TXE_POS         7U   
@@ -43,7 +42,7 @@ _Static_assert(offsetof(UART_reg_t, GTPR) == 0x18U, "UART register map mismatch"
 #define UART_CR1_M_POS          12U  
 #define UART_CR1_UE_POS         13U  
 #define UART_CR1_OVER8_POS      15U   
-#define UART_CR1_CFG_MASK       (1U << UART_CR1_OVER8_POS) | (1U << UART_CR1_M_POS) | (3U << UART_CR1_PS_POS) | (3U << UART_CR1_RE_POS)
+#define UART_CR1_CFG_MASK       ((1U << UART_CR1_OVER8_POS) | (1U << UART_CR1_M_POS) | (3U << UART_CR1_PS_POS) | (3U << UART_CR1_RE_POS))
 
 /* CR2 bits */
 #define UART_CR2_STOP_POS       12U  

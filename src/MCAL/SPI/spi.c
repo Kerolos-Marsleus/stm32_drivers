@@ -79,146 +79,161 @@ static SPI_errCode_t SPI_enuCheckCfg(const SPI_cfg_t *cfg)
     return error;
 }
 
+SPI_errCode_t SPI_enuInitCh(const SPI_cfg_t *cfg)
+{
+    SPI_errCode_t error = SPI_OK;
+    SPI_ch_t      ch    = SPI_CH_1;
+    uint32_t      cr1   = 0U;
+    uint32_t      cr2   = 0U;
+
+    if (cfg == NULL)
+    {
+        error = SPI_NULLPTR;
+    }
+    else
+    {
+        error = SPI_enuCheckCfg(cfg);
+    }
+
+    if (error == SPI_OK)
+    {
+        ch = cfg->channel;
+        if (RCC_enuPeriphClkCtrl(SPI_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
+        {
+            error = SPI_RCC_ERROR;
+        }
+    }
+
+    if (error == SPI_OK)
+    {
+        const GPIO_pinId_t *pins[SPI_PIN_COUNT] = {
+            &cfg->sckPin,
+            &cfg->misoPin,
+            &cfg->mosiPin,
+        };
+
+        for (uint32_t p = 0U; (p < SPI_PIN_COUNT) && (error == SPI_OK); p++)
+        {
+            GPIO_pinCfg_t pinCfg = {
+                .port      = pins[p]->port,
+                .pin       = pins[p]->pin,
+                .outType   = GPIO_OUTPUT_PUSH_PULL,
+                .speed     = GPIO_SPEED_HIGH,
+                .mode      = GPIO_MODE_ALTERNATE,
+                .pupd      = GPIO_PUPD_NONE,
+                .af        = SPI_af[ch],
+                .initState = GPIO_PIN_STATE_HIGH, /* ignored in AF mode */
+            };
+
+            if (GPIO_enuPinInit(&pinCfg) != GPIO_OK)
+            {
+                error = SPI_GPIO_ERROR;
+            }
+        }
+    }
+
+    if (error == SPI_OK)
+    {
+        /* cr1 and cr2 initialized with 0s */
+        cr1 = ((uint32_t)cfg->mode << SPI_CR1_MODE_POS) |
+              ((uint32_t)cfg->role << SPI_CR1_MSTR_POS) |
+              ((uint32_t)cfg->baud << SPI_CR1_BR_POS) |
+              ((uint32_t)cfg->bitOrder << SPI_CR1_LSBFIRST_POS) |
+              ((uint32_t)cfg->frame << SPI_CR1_DFF_POS);
+
+        cr2 = ((uint32_t)cfg->format << SPI_CR2_FRF_POS);
+
+        // nss
+        switch (cfg->nss)
+        {
+        case SPI_NSS_SOFTWARE:
+        {
+            cr1 |= (SPI_CR1_SSM_MASK);
+            if (cfg->role == SPI_ROLE_MASTER)
+            {
+                cr1 |= SPI_CR1_SSI_MASK;
+            }
+            break;
+        }
+        case SPI_NSS_HW_INPUT:
+        {
+            /* SSM = 0 & SSOE = 0; NSS is a already input by default because cr1 & 2 initialized
+             * with 0U*/
+            break;
+        }
+        case SPI_NSS_HW_OUTPUT:
+        {
+            cr2 |= SPI_CR2_SSOE_MASK;
+            break;
+        }
+        default:
+        {
+            error = SPI_INVALID_CFG;
+            break;
+        }
+        }
+        // direction
+
+        switch (cfg->direction)
+        {
+        case SPI_DIR_FULL_DUPLEX:
+        {
+            /* BIDMODE & RXONLY are 0s by default*/
+            break;
+        }
+        case SPI_DIR_RX_ONLY:
+        {
+            cr1 |= SPI_CR1_RXONLY_MASK;
+            break;
+        }
+        case SPI_DIR_HALF_DUPLEX:
+        {
+            cr1 |= SPI_CR1_BIDIMODE_MASK;
+            break;
+        }
+        default:
+        {
+            error = SPI_INVALID_CFG;
+            break;
+        }
+        }
+    }
+    if (error == SPI_OK)
+    {
+        if (cfg->crc == SPI_CRC_ENABLED)
+        {
+            cr1 |= ((uint32_t)cfg->crc << SPI_CR1_CRCEN_POS);
+            SPI_base[ch]->CRCPR = (uint16_t)cfg->crcPolynomial;
+        }
+    }
+
+    /* 5. write config (SPI disabled) */
+    if (error == SPI_OK)
+    {
+        SPI_base[ch]->CR1 = cr1;
+        SPI_base[ch]->CR2 = cr2;
+    }
+
+    /* 6. enable: last */
+    if (error == SPI_OK)
+    {
+        SPI_base[ch]->CR1 |= SPI_CR1_SPE_MASK;
+        if (NVIC_enuEnableIRQ(SPI_irq[ch]) != NVIC_OK)
+        {
+            error = SPI_NVIC_ERROR;
+        }
+    }
+
+    return error;
+}
+
 SPI_errCode_t SPI_enuInit(void)
 {
     SPI_errCode_t error = SPI_OK;
 
     for (SPI_id_t id = 0U; (id < SPI_COUNT) && (error == SPI_OK); ++id)
     {
-        SPI_ch_t ch  = SPI_CH_1;
-        uint32_t cr1 = 0U;
-        uint32_t cr2 = 0U;
-
-        error = SPI_enuCheckCfg(&SPI_cfg[id]);
-
-        if (error == SPI_OK)
-        {
-            ch = SPI_cfg[id].channel;
-            if (RCC_enuPeriphClkCtrl(SPI_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
-            {
-                error = SPI_RCC_ERROR;
-            }
-        }
-
-        if (error == SPI_OK)
-        {
-            const GPIO_pinId_t *pins[SPI_PIN_COUNT] = {
-                &SPI_cfg[id].sckPin,
-                &SPI_cfg[id].misoPin,
-                &SPI_cfg[id].mosiPin,
-            };
-
-            for (uint32_t p = 0U; (p < SPI_PIN_COUNT) && (error == SPI_OK); p++)
-            {
-                GPIO_pinCfg_t pinCfg = {
-                    .port      = pins[p]->port,
-                    .pin       = pins[p]->pin,
-                    .outType   = GPIO_OUTPUT_PUSH_PULL,
-                    .speed     = GPIO_SPEED_HIGH,
-                    .mode      = GPIO_MODE_ALTERNATE,
-                    .pupd      = GPIO_PUPD_NONE,
-                    .af        = SPI_af[ch],
-                    .initState = GPIO_PIN_STATE_HIGH, /* ignored in AF mode */
-                };
-
-                if (GPIO_enuPinInit(&pinCfg) != GPIO_OK)
-                {
-                    error = SPI_GPIO_ERROR;
-                }
-            }
-        }
-
-        if (error == SPI_OK)
-        {
-            /* cr1 and cr2 initialized with 0s */
-            cr1 = ((uint32_t)SPI_cfg[id].mode << SPI_CR1_MODE_POS) |
-                  ((uint32_t)SPI_cfg[id].role << SPI_CR1_MSTR_POS) |
-                  ((uint32_t)SPI_cfg[id].baud << SPI_CR1_BR_POS) |
-                  ((uint32_t)SPI_cfg[id].bitOrder << SPI_CR1_LSBFIRST_POS) |
-                  ((uint32_t)SPI_cfg[id].frame << SPI_CR1_DFF_POS);
-
-            cr2 = ((uint32_t)SPI_cfg[id].format << SPI_CR2_FRF_POS);
-
-            // nss
-            switch (SPI_cfg[id].nss)
-            {
-            case SPI_NSS_SOFTWARE:
-            {
-                cr1 |= (SPI_CR1_SSM_MASK);
-                if (SPI_cfg[id].role == SPI_ROLE_MASTER)
-                {
-                    cr1 |= SPI_CR1_SSI_MASK;
-                }
-                break;
-            }
-            case SPI_NSS_HW_INPUT:
-            {
-                /* SSM = 0 & SSOE = 0; NSS is a already input by default because cr1 & 2 initialized
-                 * with 0U*/
-                break;
-            }
-            case SPI_NSS_HW_OUTPUT:
-            {
-                cr2 |= SPI_CR2_SSOE_MASK;
-                break;
-            }
-            default:
-            {
-                error = SPI_INVALID_CFG;
-                break;
-            }
-            }
-            // direction
-
-            switch (SPI_cfg[id].direction)
-            {
-            case SPI_DIR_FULL_DUPLEX:
-            {
-                /* BIDMODE & RXONLY are 0s by default*/
-                break;
-            }
-            case SPI_DIR_RX_ONLY:
-            {
-                cr1 |= SPI_CR1_RXONLY_MASK;
-                break;
-            }
-            case SPI_DIR_HALF_DUPLEX:
-            {
-                cr1 |= SPI_CR1_BIDIMODE_MASK;
-                break;
-            }
-            default:
-            {
-                error = SPI_INVALID_CFG;
-                break;
-            }
-            }
-        }
-        if (error == SPI_OK)
-        {
-            if (SPI_cfg[id].crc == SPI_CRC_ENABLED)
-            {
-                cr1 |= ((uint32_t)SPI_cfg[id].crc << SPI_CR1_CRCEN_POS);
-                SPI_base[ch]->CRCPR = (uint16_t)SPI_cfg[id].crcPolynomial;
-            }
-        }
-
-        /* 5. write config (SPI disabled) */
-        if (error == SPI_OK)
-        {
-            SPI_base[ch]->CR1 = cr1;
-            SPI_base[ch]->CR2 = cr2;
-        }
-
-        /* 6. enable: last */
-        if (error == SPI_OK)
-        {
-            SPI_base[ch]->CR1 |= SPI_CR1_SPE_MASK;
-            if (NVIC_enuEnableIRQ(SPI_irq[ch]) != NVIC_OK)
-            {
-                error = SPI_NVIC_ERROR;
-            }
-        }
+        error = SPI_enuInitCh(&SPI_cfg[id]);
     }
 
     return error;

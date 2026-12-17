@@ -124,6 +124,7 @@ typedef enum
 typedef void (*SPI_cbf_t)(SPI_errCode_t status, uint32_t context);
 
 SPI_errCode_t SPI_enuInit(void);
+SPI_errCode_t SPI_enuInitCh(const SPI_cfg_t *cfg);
 SPI_errCode_t SPI_enuTransferByte(SPI_id_t id, uint16_t txData, uint16_t *rxData); // blocking
 /* txBuf == NULL → send 0xFF (read only); rxBuf == NULL → discard RX (write only) */
 SPI_errCode_t SPI_enuTransferAsync(SPI_id_t id, const uint8_t *txBuf, uint8_t *rxBuf, uint16_t len,

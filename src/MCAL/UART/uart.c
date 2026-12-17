@@ -55,105 +55,123 @@ typedef struct
     volatile uint8_t  busy;
 } UART_rxState_t;
 static UART_rxState_t UART_rx[UART_CH_COUNT];
+UART_errCode_t        UART_enuInitCh(const UART_cfg_t *cfg)
+{
+    UART_errCode_t error = UART_OK;
+    UART_CH_t      ch    = UART_CH_1;
+    uint32_t       pclk  = 0U;
+
+    if (cfg == NULL)
+    {
+        error = UART_NULLPTR;
+    }
+    else if ((uint32_t)cfg->channel >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_CFG;
+    }
+    else
+    {
+        ch = cfg->channel;
+        if (RCC_enuPeriphClkCtrl(UART_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
+        {
+            error = UART_RCC_ERROR;
+        }
+    }
+    if ((error == UART_OK) && ((cfg->direction & UART_DIR_TX_MASK) != 0U))
+    {
+        GPIO_pinCfg_t txCfg = {
+            .port      = cfg->txPin.port,
+            .pin       = cfg->txPin.pin,
+            .outType   = GPIO_OUTPUT_PUSH_PULL,
+            .speed     = GPIO_SPEED_LOW,
+            .mode      = GPIO_MODE_ALTERNATE,
+            .pupd      = GPIO_PUPD_NONE,
+            .af        = UART_af[ch],
+            .initState = GPIO_PIN_STATE_HIGH,
+        };
+        if (GPIO_enuPinInit(&txCfg) != GPIO_OK)
+        {
+            error = UART_GPIO_ERROR;
+        }
+    }
+    if ((error == UART_OK) && ((cfg->direction & UART_DIR_RX_MASK) != 0U))
+    {
+        GPIO_pinCfg_t rxCfg = {
+            .port      = cfg->rxPin.port,
+            .pin       = cfg->rxPin.pin,
+            .outType   = GPIO_OUTPUT_PUSH_PULL,
+            .speed     = GPIO_SPEED_LOW,
+            .mode      = GPIO_MODE_ALTERNATE,
+            .pupd      = GPIO_PUPD_UP,
+            .af        = UART_af[ch],
+            .initState = GPIO_PIN_STATE_HIGH,
+        };
+        if (GPIO_enuPinInit(&rxCfg) != GPIO_OK)
+        {
+            error = UART_GPIO_ERROR;
+        }
+    }
+    if (error == UART_OK)
+    {
+        if (RCC_enuApbClkFreqGet(UART_bus[ch], &pclk) != RCC_OK)
+        {
+            error = UART_RCC_ERROR;
+        }
+    }
+    if (error == UART_OK)
+    {
+        if (cfg->baudRate == 0U)
+        {
+            error = UART_INVALID_CFG;
+        }
+        else
+        {
+            uint32_t s           = 8U * (2U - (uint32_t)cfg->oversampling);
+            uint64_t usartDiv100 = ((uint64_t)pclk * 100U) / ((uint64_t)s * cfg->baudRate);
+            uint32_t mantissa    = (uint32_t)usartDiv100 / 100U;
+            uint32_t frac        = ((((uint32_t)usartDiv100 % 100U) * s) + 50U) / 100U;
+            if (frac >= s)
+            {
+                mantissa++;
+                frac = 0U;
+            }
+            if ((mantissa == 0U) || (mantissa > UART_BRR_MANTISSA_MAX))
+            {
+                error = UART_INVALID_CFG;
+            }
+            else
+            {
+                UART_base[ch]->BRR = (mantissa << UART_BRR_MANTISSA_POS) | frac;
+            }
+        }
+    }
+    if (error == UART_OK)
+    {
+        uint32_t ctr2 = UART_base[ch]->CR2;
+        ctr2 = (ctr2 & ~UART_CR2_STOP_MASK) | ((uint32_t)cfg->stopBits << UART_CR2_STOP_POS);
+        UART_base[ch]->CR2 = ctr2;
+        uint32_t ctr1      = UART_base[ch]->CR1;
+        ctr1 &= ~(UART_CR1_CFG_MASK);
+        ctr1 |= ((uint32_t)cfg->oversampling << UART_CR1_OVER8_POS) |
+                ((uint32_t)cfg->wordLength << UART_CR1_M_POS) |
+                ((uint32_t)cfg->parity << UART_CR1_PS_POS) |
+                ((uint32_t)cfg->direction << UART_CR1_RE_POS);
+        UART_base[ch]->CR1 = ctr1;
+        UART_base[ch]->CR1 |= (1U << UART_CR1_UE_POS);
+        if (NVIC_enuEnableIRQ(UART_irq[ch]) != NVIC_OK)
+        {
+            error = UART_NVIC_ERROR;
+        }
+    }
+    return error;
+}
 
 UART_errCode_t UART_enuInit(void)
 {
     UART_errCode_t error = UART_OK;
     for (UART_id_t id = 0U; (id < UART_COUNT) && (error == UART_OK); ++id)
     {
-        UART_CH_t ch   = UART_cfg[id].channel;
-        uint32_t  pclk = 0U;
-        if (RCC_enuPeriphClkCtrl(UART_rccPeriph[ch], RCC_ENABLE) != RCC_OK)
-        {
-            error = UART_RCC_ERROR;
-        }
-        if ((error == UART_OK) && ((UART_cfg[id].direction & UART_DIR_TX_MASK) != 0U))
-        {
-            GPIO_pinCfg_t txCfg = {
-                .port      = UART_cfg[id].txPin.port,
-                .pin       = UART_cfg[id].txPin.pin,
-                .outType   = GPIO_OUTPUT_PUSH_PULL,
-                .speed     = GPIO_SPEED_LOW,
-                .mode      = GPIO_MODE_ALTERNATE,
-                .pupd      = GPIO_PUPD_NONE,
-                .af        = UART_af[ch],
-                .initState = GPIO_PIN_STATE_HIGH, // ignored in AF state
-            };
-            if (GPIO_enuPinInit(&txCfg) != GPIO_OK)
-            {
-                error = UART_GPIO_ERROR;
-            }
-        }
-        if ((error == UART_OK) && ((UART_cfg[id].direction & UART_DIR_RX_MASK) != 0U))
-        {
-            GPIO_pinCfg_t rxCfg = {
-                .port      = UART_cfg[id].rxPin.port,
-                .pin       = UART_cfg[id].rxPin.pin,
-                .outType   = GPIO_OUTPUT_PUSH_PULL,
-                .speed     = GPIO_SPEED_LOW,
-                .mode      = GPIO_MODE_ALTERNATE,
-                .pupd      = GPIO_PUPD_UP,
-                .af        = UART_af[ch],
-                .initState = GPIO_PIN_STATE_HIGH, // ignored in AF state
-            };
-            if (GPIO_enuPinInit(&rxCfg) != GPIO_OK)
-            {
-                error = UART_GPIO_ERROR;
-            }
-        }
-        if (error == UART_OK)
-        {
-            if (RCC_enuApbClkFreqGet(UART_bus[ch], &pclk) != RCC_OK)
-            {
-                error = UART_RCC_ERROR;
-            }
-        }
-        if (error == UART_OK)
-        {
-            if (UART_cfg[id].baudRate == 0U)
-            {
-                error = UART_INVALID_CFG;
-            }
-            else
-            {
-                uint32_t s           = 8U * (2U - (uint32_t)UART_cfg[id].oversampling);
-                uint64_t usartDiv100 = ((uint64_t)pclk * 100U) / ((uint64_t)s * UART_cfg[id].baudRate);
-                uint32_t mantissa    = (uint32_t)usartDiv100 / 100U;
-                uint32_t frac        = ((((uint32_t)usartDiv100 % 100U) * s) + 50U) / 100U;
-                if (frac >= s)
-                {
-                    mantissa++;
-                    frac = 0U;
-                }
-                if ((mantissa == 0U) || (mantissa > UART_BRR_MANTISSA_MAX))
-                {
-                    error = UART_INVALID_CFG;
-                }
-                else
-                {
-                    UART_base[ch]->BRR = (mantissa << UART_BRR_MANTISSA_POS) | frac;
-                }
-            }
-        }
-        if (error == UART_OK)
-        {
-            uint32_t ctr2      = UART_base[ch]->CR2;
-            ctr2               = (ctr2 & ~UART_CR2_STOP_MASK) |
-                                 ((uint32_t)UART_cfg[id].stopBits << UART_CR2_STOP_POS);
-            UART_base[ch]->CR2 = ctr2;
-            uint32_t ctr1      = UART_base[ch]->CR1;
-            ctr1 &= ~(UART_CR1_CFG_MASK);
-            ctr1 |= ((uint32_t)UART_cfg[id].oversampling << UART_CR1_OVER8_POS) |
-                    ((uint32_t)UART_cfg[id].wordLength << UART_CR1_M_POS) |
-                    ((uint32_t)UART_cfg[id].parity << UART_CR1_PS_POS) |
-                    ((uint32_t)UART_cfg[id].direction << UART_CR1_RE_POS);
-            UART_base[ch]->CR1 = ctr1;
-            UART_base[ch]->CR1 |= (1U << UART_CR1_UE_POS);
-            if (NVIC_enuEnableIRQ(UART_irq[ch]) != NVIC_OK)
-            {
-                error = UART_NVIC_ERROR;
-            }
-        }
+        error = UART_enuInitCh(&UART_cfg[id]);
     }
     return error;
 }

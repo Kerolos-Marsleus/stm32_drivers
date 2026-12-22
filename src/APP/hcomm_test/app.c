@@ -15,6 +15,31 @@ static uint8_t       APP_spiRx[sizeof(APP_spiTx)];
 static const uint8_t APP_spiOk[]   = "SPI OK\r\n";
 static const uint8_t APP_spiFail[] = "SPI FAIL\r\n";
 
+#define APP_I2C_DATA_MASK 0xF0U
+static HCOMM_inst_t  APP_i2c;
+static const uint8_t APP_i2cTx[] = {0xA8U};
+static uint8_t       APP_i2cRx;
+static const uint8_t APP_i2cOk[]   = "I2C OK\r\n";
+static const uint8_t APP_i2cFail[] = "I2C FAIL\r\n";
+
+static void APP_vI2cDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_inst_t *inst)
+{
+    if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) &&
+        (inst->recv(inst, &APP_i2cRx, 1U) == HCOMM_OK))
+    {
+        /* written now read it back */
+    }
+    else if ((event == HCOMM_EVENT_RX_DONE) && (status == HCOMM_OK) &&
+             (APP_i2cRx & APP_I2C_DATA_MASK) == (APP_i2cTx[0] & APP_I2C_DATA_MASK))
+    {
+        (void)HCOMM_enuSend(&APP_uart, APP_i2cOk, sizeof(APP_i2cOk) - 1U);
+    }
+    else
+    {
+        (void)HCOMM_enuSend(&APP_uart, APP_i2cFail, sizeof(APP_i2cFail) - 1U);
+    }
+}
+
 static void APP_vSpiDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_inst_t *inst)
 {
     (void)inst;
@@ -41,7 +66,18 @@ static void APP_vCommDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_ins
     else if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) && (step == 1U))
     {
         step = 2U;
-        (void) APP_spi.transfer(&APP_spi,APP_spiTx, APP_spiRx, sizeof(APP_spiTx));
+        if (APP_spi.transfer(&APP_spi, APP_spiTx, APP_spiRx, sizeof(APP_spiTx)) != HCOMM_OK)
+        {
+            (void)inst->send(inst, APP_spiFail, sizeof(APP_spiFail) - 1U);
+        }
+    }
+    else if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) && (step == 2U))
+    {
+        step = 3U;
+        if (APP_i2c.send(&APP_i2c, APP_i2cTx, sizeof(APP_i2cTx)) != HCOMM_OK)
+        {
+            (void)inst->send(inst, APP_i2cFail, sizeof(APP_i2cFail) - 1U);
+        }
     }
     else if ((event == HCOMM_EVENT_RX_DONE) && (status == HCOMM_OK))
     {
@@ -112,6 +148,26 @@ void APP_vInit(void)
         APP_vErrorHandler();
     }
     if (HCOMM_enuSetCbf(&APP_spi, APP_vSpiDone) != HCOMM_OK)
+    {
+        APP_vErrorHandler();
+    }
+    const HCOMM_cfg_t i2cCfg = {
+        .protocol = HCOMM_PROTOCOL_I2C,
+        .device.i2cCfg =
+            {
+                .channel = I2C_CH_1,
+                .speed   = I2C_SPEED_STANDARD,
+                .sclPin  = {.port = GPIO_PORTB, .pin = GPIO_PIN8},
+                .sdaPin  = {.port = GPIO_PORTB, .pin = GPIO_PIN9},
+                .af      = GPIO_AF4,
+            },
+        .i2cAddr = 0x27U,
+    };
+    if (HCOMM_enuCreateInst(&i2cCfg, &APP_i2c) != HCOMM_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (HCOMM_enuSetCbf(&APP_i2c, APP_vI2cDone) != HCOMM_OK)
     {
         APP_vErrorHandler();
     }

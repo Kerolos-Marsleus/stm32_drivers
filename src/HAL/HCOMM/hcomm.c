@@ -3,20 +3,47 @@
 #include <stddef.h>
 
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context);
-
+static void HCOMM_vUartRxDone(UART_errCode_t status, uint32_t context);
 
 static HCOMM_errCode_t HCOMM_enuUartSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
 {
     HCOMM_errCode_t error = HCOMM_OK;
-    if(self->txBusy != 0U){
+    if (self->txBusy != 0U)
+    {
         error = HCOMM_BUSY;
-    }else{
+    }
+    else
+    {
         self->txBusy = 1U;
-        if(UART_enuSendBufAsyncCh(self->cfg.device.uartCfg.channel,buf, len,HCOMM_vUartTxDone, (uint32_t)self) != UART_OK){
-            error = HCOMM_DRIVER_ERROR;
+        if (UART_enuSendBufAsyncCh(self->cfg.device.uartCfg.channel, buf, len, HCOMM_vUartTxDone,
+                                   (uint32_t)self) != UART_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
             self->txBusy = 0U;
         }
     }
+    return error;
+}
+
+static HCOMM_errCode_t HCOMM_enuUartRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if (self->rxBusy != 0U)
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        self->rxBusy = 1U;
+        if (UART_enuRecvBufAsyncCh(self->cfg.device.uartCfg.channel, buf, len, HCOMM_vUartRxDone,
+                                   (uint32_t)self) != UART_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
+            self->rxBusy = 0U;
+        }
+    }
+
     return error;
 }
 
@@ -46,8 +73,11 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
             if (UART_enuInitCh(&inst->cfg.device.uartCfg) != UART_OK)
             {
                 error = HCOMM_DRIVER_ERROR;
-            }else{
+            }
+            else
+            {
                 inst->send = HCOMM_enuUartSend;
+                inst->recv = HCOMM_enuUartRecv;
             }
             break;
         }
@@ -63,35 +93,83 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
 HCOMM_errCode_t HCOMM_enuSetCbf(HCOMM_inst_t *self, HCOMM_cbf_t cbf)
 {
     HCOMM_errCode_t error = HCOMM_OK;
-    if(self == NULL){
+    if (self == NULL)
+    {
         error = HCOMM_NULLPTR;
-    }else{
+    }
+    else
+    {
         self->cbf = cbf;
     }
     return error;
 }
 
-HCOMM_errCode_t HCOMM_enuSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len){
+HCOMM_errCode_t HCOMM_enuSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
     HCOMM_errCode_t error = HCOMM_OK;
-    if(self == NULL || buf == NULL){
+    if (self == NULL || buf == NULL)
+    {
         error = HCOMM_NULLPTR;
-    }else if(len == 0U){
+    }
+    else if (len == 0U)
+    {
         error = HCOMM_INVALID_LEN;
-    }else if(self->send == NULL){
+    }
+    else if (self->send == NULL)
+    {
         error = HCOMM_NOT_SUPPORTED;
-    }else{
-        error = self->send(self,buf,len);
+    }
+    else
+    {
+        error = self->send(self, buf, len);
     }
 
     return error;
 }
 
+HCOMM_errCode_t HCOMM_enuRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
 
-static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context){
-    HCOMM_inst_t *self = (HCOMM_inst_t *)context;
+    if ((self == NULL) || (buf == NULL))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->recv == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }
+    else
+    {
+        error = self->recv(self, buf, len);
+    }
+
+    return error;
+}
+
+static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context)
+{
+    HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
     HCOMM_errCode_t result = (status == UART_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
-    self->txBusy = 0U;
-    if(self->cbf != NULL){
-        self->cbf(HCOMM_EVENT_TX_DONE,result,self);
+    self->txBusy           = 0U;
+    if (self->cbf != NULL)
+    {
+        self->cbf(HCOMM_EVENT_TX_DONE, result, self);
+    }
+}
+
+static void HCOMM_vUartRxDone(UART_errCode_t status, uint32_t context)
+{
+    HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
+    HCOMM_errCode_t result = (status == UART_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
+
+    self->rxBusy = 0U;
+    if (self->cbf != NULL)
+    {
+        self->cbf(HCOMM_EVENT_RX_DONE, result, self);
     }
 }

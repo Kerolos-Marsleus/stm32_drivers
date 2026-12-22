@@ -6,14 +6,25 @@
 static HCOMM_inst_t  APP_uart;
 static const uint8_t APP_hello[] = "HELLO HCOMM\r\n";
 static const uint8_t APP_done[]  = "TX DONE\r\n";
+static uint8_t       APP_rxByte;
 
 static void APP_vCommDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_inst_t *inst)
 {
     static uint8_t sent = 0U;
+
     if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) && (sent == 0U))
     {
         sent = 1U;
         (void)inst->send(inst, APP_done, sizeof(APP_done) - 1U);
+    }
+    else if ((event == HCOMM_EVENT_RX_DONE) && (status == HCOMM_OK))
+    {
+        (void)inst->send(inst, &APP_rxByte, 1U);
+        (void)inst->recv(inst, &APP_rxByte, 1U);
+    }
+    else
+    {
+        /* nothing to do */
     }
 }
 
@@ -46,7 +57,12 @@ void APP_vInit(void)
     {
         APP_vErrorHandler();
     }
-    if(HCOMM_enuSend(&APP_uart, APP_hello, sizeof(APP_hello)-1U) != HCOMM_OK){
+    if (HCOMM_enuRecv(&APP_uart, &APP_rxByte, 1U) != HCOMM_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (HCOMM_enuSend(&APP_uart, APP_hello, sizeof(APP_hello) - 1U) != HCOMM_OK)
+    {
         APP_vErrorHandler();
     }
 }

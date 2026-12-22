@@ -60,6 +60,32 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
     return error;
 }
 
+HCOMM_errCode_t HCOMM_enuSetCbf(HCOMM_inst_t *self, HCOMM_cbf_t cbf)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+    if(self == NULL){
+        error = HCOMM_NULLPTR;
+    }else{
+        self->cbf = cbf;
+    }
+    return error;
+}
+
+HCOMM_errCode_t HCOMM_enuSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len){
+    HCOMM_errCode_t error = HCOMM_OK;
+    if(self == NULL || buf == NULL){
+        error = HCOMM_NULLPTR;
+    }else if(len == 0U){
+        error = HCOMM_INVALID_LEN;
+    }else if(self->send == NULL){
+        error = HCOMM_NOT_SUPPORTED;
+    }else{
+        error = self->send(self,buf,len);
+    }
+
+    return error;
+}
+
 
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context){
     HCOMM_inst_t *self = (HCOMM_inst_t *)context;

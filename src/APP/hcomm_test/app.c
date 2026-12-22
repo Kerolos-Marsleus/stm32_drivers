@@ -106,9 +106,22 @@ void APP_vInit(void)
                 .txPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN2},
                 .rxPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN3},
             },
+        .mode  = HCOMM_MODE_DMA,
+        .txDma = {.controller = DMA_1,
+                  .stream     = DMA_STREAM_6,
+                  .channel    = DMA_CHANNEL_4,
+                  .priority   = DMA_PRIORITY_LOW},
+        .rxDma = {.controller = DMA_1,
+                  .stream     = DMA_STREAM_5,
+                  .channel    = DMA_CHANNEL_4,
+                  .priority   = DMA_PRIORITY_MEDIUM},
     };
 
     if (RCC_enuPeriphClkCtrl(RCC_GPIOA, RCC_ENABLE) != RCC_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (RCC_enuPeriphClkCtrl(RCC_DMA1, RCC_ENABLE) != RCC_OK)
     {
         APP_vErrorHandler();
     }

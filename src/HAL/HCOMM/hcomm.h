@@ -4,6 +4,7 @@
 #include "i2c.h"
 #include "spi.h"
 #include "uart.h"
+#include "dma.h"
 
 typedef enum
 {
@@ -33,6 +34,13 @@ typedef enum
     HCOMM_EVENT_COUNT
 } HCOMM_event_t;
 
+typedef enum
+{
+    HCOMM_MODE_INTERRUPT = 0,
+    HCOMM_MODE_DMA,
+    HCOMM_MODE_COUNT
+} HCOMM_mode_t;
+
 typedef struct
 {
     HCOMM_protocol_t protocol;
@@ -43,6 +51,9 @@ typedef struct
         I2C_cfg_t  i2cCfg;
     } device;
     uint8_t i2cAddr;
+    HCOMM_mode_t mode;
+    DMA_streamCfg_t txDma;
+    DMA_streamCfg_t rxDma;
 } HCOMM_cfg_t;
 
 typedef struct HCOMM_inst_s HCOMM_inst_t;

@@ -4,6 +4,7 @@
 #include "uart_cfg.h"
 #include "uart_priv.h"
 #include <stddef.h>
+#include "cmsis_compiler.h"
 
 extern const UART_cfg_t   UART_cfg[UART_COUNT];
 static const RCC_periph_t UART_rccPeriph[UART_CH_COUNT] = {
@@ -211,7 +212,10 @@ static UART_errCode_t UART_enuStartTx(UART_CH_t ch, const uint8_t *buf, uint16_t
         UART_tx[ch].len     = len;
         UART_tx[ch].idx     = 0U;
         UART_tx[ch].busy    = 1U;
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
         UART_base[ch]->CR1 |= (UART_CR1_TXEIE_MASK);
+        __set_PRIMASK(primask);
     }
     return error;
 }
@@ -245,7 +249,10 @@ static UART_errCode_t UART_enuStartRx(UART_CH_t ch, uint8_t *buf, uint16_t len, 
         UART_rx[ch].len     = len;
         UART_rx[ch].idx     = 0U;
         UART_rx[ch].busy    = 1U;
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
         UART_base[ch]->CR1 |= (UART_CR1_RXNEIE_MASK);
+        __set_PRIMASK(primask);
     }
     return error;
 }

@@ -151,6 +151,28 @@ HCOMM_errCode_t HCOMM_enuRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
     return error;
 }
 
+HCOMM_errCode_t HCOMM_enuTransfer(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
+                                  uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self == NULL) || ((txBuf == NULL) && (rxBuf == NULL)))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->transfer == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }else{
+        error = self->transfer(self, txBuf, rxBuf, len);
+    }
+    return error;
+}
+
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context)
 {
     HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;

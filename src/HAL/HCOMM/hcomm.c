@@ -2,6 +2,9 @@
 #include "uart.h"
 #include <stddef.h>
 
+static const uint8_t HCOMM_spiTxDummy = 0xFFU;
+static uint8_t       HCOMM_spiRxDummy;
+
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context);
 static void HCOMM_vUartRxDone(UART_errCode_t status, uint32_t context);
 
@@ -11,6 +14,9 @@ static void HCOMM_vUartRxDmaDone(DMA_errCode_t status, uint32_t context);
 static void HCOMM_vSpiTxDone(SPI_errCode_t status, uint32_t context);
 static void HCOMM_vSpiRxDone(SPI_errCode_t status, uint32_t context);
 static void HCOMM_vSpiTransferDone(SPI_errCode_t status, uint32_t context);
+
+static void HCOMM_vSpiTxDmaDone(DMA_errCode_t status, uint32_t context);
+static void HCOMM_vSpiRxDmaDone(DMA_errCode_t status, uint32_t context);
 
 static void HCOMM_vI2cTxDone(I2C_errCode_t status, uint32_t context);
 static void HCOMM_vI2cRxDone(I2C_errCode_t status, uint32_t context);
@@ -71,8 +77,10 @@ static HCOMM_errCode_t HCOMM_enuUartSendDma(HCOMM_inst_t *self, const uint8_t *b
         self->txBusy = 1U;
         if ((UART_enuGetDataRegAddrCh(self->cfg.device.uartCfg.channel, &dr) != UART_OK) ||
             (DMA_enuStart(self->cfg.txDma.controller, self->cfg.txDma.stream, (uint32_t)buf, dr,
-                          len) != DMA_OK))
+                          len) != DMA_OK) ||
+            (UART_enuDmaCtrlCh(self->cfg.device.uartCfg.channel, UART_DMA_TX, 1U) != UART_OK))
         {
+            (void)DMA_enuStop(self->cfg.txDma.controller, self->cfg.txDma.stream);
             error        = HCOMM_DRIVER_ERROR;
             self->txBusy = 0U;
         }
@@ -94,8 +102,10 @@ static HCOMM_errCode_t HCOMM_enuUartRecvDma(HCOMM_inst_t *self, uint8_t *buf, ui
         self->rxBusy = 1U;
         if ((UART_enuGetDataRegAddrCh(self->cfg.device.uartCfg.channel, &dr) != UART_OK) ||
             (DMA_enuStart(self->cfg.rxDma.controller, self->cfg.rxDma.stream, dr, (uint32_t)buf,
-                          len) != DMA_OK))
+                          len) != DMA_OK) ||
+            (UART_enuDmaCtrlCh(self->cfg.device.uartCfg.channel, UART_DMA_RX, 1U) != UART_OK))
         {
+            (void)DMA_enuStop(self->cfg.rxDma.controller, self->cfg.rxDma.stream);
             error        = HCOMM_DRIVER_ERROR;
             self->rxBusy = 0U;
         }
@@ -224,15 +234,10 @@ static HCOMM_errCode_t HCOMM_enuUartDmaInit(HCOMM_inst_t *inst)
         error =
             HCOMM_enuDmaSetup(&inst->cfg.rxDma, DMA_DIR_PERIPH_TO_MEM, HCOMM_vUartRxDmaDone, inst);
     }
-    if ((error == HCOMM_OK) &&
-        (UART_enuSetDmaCh(inst->cfg.device.uartCfg.channel, UART_DMA_TX_RX) != UART_OK))
-    {
-        error = HCOMM_DRIVER_ERROR;
-    }
     if (error == HCOMM_OK)
     {
-        inst->send = HCOMM_enuUartSendDma;
-        inst->recv = HCOMM_enuUartRecvDma;
+        inst->sendDma = HCOMM_enuUartSendDma;
+        inst->recvDma = HCOMM_enuUartRecvDma;
     }
     return error;
 }
@@ -247,12 +252,15 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
     }
     else
     {
-        inst->send     = NULL;
-        inst->recv     = NULL;
-        inst->cbf      = NULL;
-        inst->transfer = NULL;
-        inst->txBusy   = 0U;
-        inst->rxBusy   = 0U;
+        inst->send        = NULL;
+        inst->recv        = NULL;
+        inst->cbf         = NULL;
+        inst->transfer    = NULL;
+        inst->sendDma     = NULL;
+        inst->recvDma     = NULL;
+        inst->transferDma = NULL;
+        inst->txBusy      = 0U;
+        inst->rxBusy      = 0U;
 
         inst->cfg = *cfg;
 
@@ -264,13 +272,16 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
             {
                 error = HCOMM_DRIVER_ERROR;
             }
-            else if (inst->cfg.mode == HCOMM_MODE_DMA)
+            else if (inst->cfg.dmaEn != 0U)
             {
                 error = HCOMM_enuUartDmaInit(inst);
             }
             else
             {
                 /* interrupt */
+            }
+            if (error == HCOMM_OK)
+            {
                 inst->send = HCOMM_enuUartSend;
                 inst->recv = HCOMM_enuUartRecv;
             }
@@ -396,7 +407,78 @@ HCOMM_errCode_t HCOMM_enuTransfer(HCOMM_inst_t *self, const uint8_t *txBuf, uint
     }
     return error;
 }
+HCOMM_errCode_t HCOMM_enuSendDma(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
 
+    if ((self == NULL) || (buf == NULL))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->sendDma == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }
+    else
+    {
+        error = self->sendDma(self, buf, len);
+    }
+
+    return error;
+}
+
+HCOMM_errCode_t HCOMM_enuRecvDma(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self == NULL) || (buf == NULL))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->recvDma == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }
+    else
+    {
+        error = self->recvDma(self, buf, len);
+    }
+
+    return error;
+}
+
+HCOMM_errCode_t HCOMM_enuTransferDma(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
+                                     uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self == NULL) || ((txBuf == NULL) && (rxBuf == NULL)))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if (len == 0U)
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->transferDma == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }
+    else
+    {
+        error = self->transferDma(self, txBuf, rxBuf, len);
+    }
+
+    return error;
+}
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context)
 {
     HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
@@ -476,7 +558,7 @@ static void HCOMM_vUartTxDmaDone(DMA_errCode_t status, uint32_t context)
 {
     HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
     HCOMM_errCode_t result = (status == DMA_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
-
+    (void)UART_enuDmaCtrlCh(self->cfg.device.uartCfg.channel, UART_DMA_TX, 0U);
     self->txBusy = 0U;
     if (self->cbf != NULL)
     {
@@ -488,7 +570,7 @@ static void HCOMM_vUartRxDmaDone(DMA_errCode_t status, uint32_t context)
 {
     HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
     HCOMM_errCode_t result = (status == DMA_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
-
+    (void)UART_enuDmaCtrlCh(self->cfg.device.uartCfg.channel, UART_DMA_RX, 0U);
     self->rxBusy = 0U;
     if (self->cbf != NULL)
     {

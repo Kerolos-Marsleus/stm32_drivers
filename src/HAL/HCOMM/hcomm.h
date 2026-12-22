@@ -1,10 +1,10 @@
 #ifndef HCOMM_H
 #define HCOMM_H
 
+#include "dma.h"
 #include "i2c.h"
 #include "spi.h"
 #include "uart.h"
-#include "dma.h"
 
 typedef enum
 {
@@ -34,13 +34,6 @@ typedef enum
     HCOMM_EVENT_COUNT
 } HCOMM_event_t;
 
-typedef enum
-{
-    HCOMM_MODE_INTERRUPT = 0,
-    HCOMM_MODE_DMA,
-    HCOMM_MODE_COUNT
-} HCOMM_mode_t;
-
 typedef struct
 {
     HCOMM_protocol_t protocol;
@@ -50,8 +43,8 @@ typedef struct
         SPI_cfg_t  spiCfg;
         I2C_cfg_t  i2cCfg;
     } device;
-    uint8_t i2cAddr;
-    HCOMM_mode_t mode;
+    uint8_t         i2cAddr;
+    uint8_t         dmaEn;
     DMA_streamCfg_t txDma;
     DMA_streamCfg_t rxDma;
 } HCOMM_cfg_t;
@@ -71,10 +64,16 @@ struct HCOMM_inst_s
     HCOMM_recvFn_t     recv;
     HCOMM_transferFn_t transfer;
 
+    HCOMM_sendFn_t     sendDma;
+    HCOMM_recvFn_t     recvDma;
+    HCOMM_transferFn_t transferDma;
+
     HCOMM_cfg_t      cfg;
     HCOMM_cbf_t      cbf;
     volatile uint8_t txBusy;
     volatile uint8_t rxBusy;
+    HCOMM_event_t event; /* for spi all three methods share one dma cbf so the object must remember
+                            which one is running*/
 };
 
 HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst);
@@ -82,6 +81,9 @@ HCOMM_errCode_t HCOMM_enuSetCbf(HCOMM_inst_t *self, HCOMM_cbf_t cbf);
 HCOMM_errCode_t HCOMM_enuSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len);
 HCOMM_errCode_t HCOMM_enuRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len);
 HCOMM_errCode_t HCOMM_enuTransfer(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
-                                  uint16_t len);    
-
+                                  uint16_t len);
+HCOMM_errCode_t HCOMM_enuSendDma(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len);
+HCOMM_errCode_t HCOMM_enuRecvDma(HCOMM_inst_t *self, uint8_t *buf, uint16_t len);
+HCOMM_errCode_t HCOMM_enuTransferDma(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
+                                     uint16_t len);
 #endif /* HCOMM_H */

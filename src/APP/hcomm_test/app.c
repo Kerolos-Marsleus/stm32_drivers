@@ -82,7 +82,7 @@ static void APP_vCommDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_ins
     else if ((event == HCOMM_EVENT_RX_DONE) && (status == HCOMM_OK))
     {
         (void)inst->send(inst, &APP_rxByte, 1U);
-        (void)inst->recv(inst, &APP_rxByte, 1U);
+        (void)inst->recvDma(inst, &APP_rxByte, 1U);
     }
     else
     {
@@ -106,7 +106,7 @@ void APP_vInit(void)
                 .txPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN2},
                 .rxPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN3},
             },
-        .mode  = HCOMM_MODE_DMA,
+        .dmaEn  = 1U,
         .txDma = {.controller = DMA_1,
                   .stream     = DMA_STREAM_6,
                   .channel    = DMA_CHANNEL_4,
@@ -188,7 +188,7 @@ void APP_vInit(void)
     {
         APP_vErrorHandler();
     }
-    if (HCOMM_enuSend(&APP_uart, APP_hello, sizeof(APP_hello) - 1U) != HCOMM_OK)
+    if (HCOMM_enuSendDma(&APP_uart, APP_hello, sizeof(APP_hello) - 1U) != HCOMM_OK)
     {
         APP_vErrorHandler();
     }

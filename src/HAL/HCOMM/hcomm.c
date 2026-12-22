@@ -1,0 +1,71 @@
+#include "hcomm.h"
+#include "uart.h"
+#include <stddef.h>
+
+static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context);
+
+
+static HCOMM_errCode_t HCOMM_enuUartSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+    if(self->txBusy != 0U){
+        error = HCOMM_BUSY;
+    }else{
+        self->txBusy = 1U;
+        if(UART_enuSendBufAsyncCh(self->cfg.device.uartCfg.channel,buf, len,HCOMM_vUartTxDone, (uint32_t)self) != UART_OK){
+            error = HCOMM_DRIVER_ERROR;
+            self->txBusy = 0U;
+        }
+    }
+    return error;
+}
+
+HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((cfg == NULL) || (inst == NULL))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else
+    {
+        inst->send     = NULL;
+        inst->recv     = NULL;
+        inst->cbf      = NULL;
+        inst->transfer = NULL;
+        inst->txBusy   = 0U;
+        inst->rxBusy   = 0U;
+
+        inst->cfg = *cfg;
+
+        switch (cfg->protocol)
+        {
+        case HCOMM_PROTOCOL_UART:
+        {
+            if (UART_enuInitCh(&inst->cfg.device.uartCfg) != UART_OK)
+            {
+                error = HCOMM_DRIVER_ERROR;
+            }else{
+                inst->send = HCOMM_enuUartSend;
+            }
+            break;
+        }
+        default:
+            error = HCOMM_INVALID_PROTOCOL;
+            break;
+        }
+    }
+
+    return error;
+}
+
+
+static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context){
+    HCOMM_inst_t *self = (HCOMM_inst_t *)context;
+    HCOMM_errCode_t result = (status == UART_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
+    self->txBusy = 0U;
+    if(self->cbf != NULL){
+        self->cbf(HCOMM_EVENT_TX_DONE,result,self);
+    }
+}

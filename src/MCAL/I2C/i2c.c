@@ -247,6 +247,17 @@ I2C_errCode_t I2C_enuInit(void)
     return error;
 }
 
+static I2C_errCode_t I2C_enuWaitStop(I2C_ch_t ch)
+{
+    uint32_t timeout = I2C_STOP_TIMEOUT;
+
+    while (((I2C_base[ch]->CR1 & I2C_CR1_STOP_MASK) != 0U) && (timeout > 0U))
+    {
+        timeout--;
+    }
+    return (timeout > 0U) ? I2C_OK : I2C_BUS_BUSY;
+}
+
 I2C_errCode_t I2C_enuIsReadyAsyncCh(I2C_ch_t ch, uint8_t addr, I2C_cbf_t cbf, uint32_t context)
 {
     I2C_errCode_t error = I2C_OK;
@@ -266,6 +277,10 @@ I2C_errCode_t I2C_enuIsReadyAsyncCh(I2C_ch_t ch, uint8_t addr, I2C_cbf_t cbf, ui
     else if (I2C_xfer[ch].busy != 0U)
     {
         error = I2C_BUSY;
+    }
+    else if (I2C_enuWaitStop(ch) != I2C_OK)
+    {
+        error = I2C_BUS_BUSY;
     }
     else if ((I2C_base[ch]->SR2 & I2C_SR2_BUSY_MASK) != 0U)
     {
@@ -321,6 +336,10 @@ I2C_errCode_t I2C_enuSendAsyncCh(I2C_ch_t ch, uint8_t addr, const uint8_t *buf, 
     else if (I2C_xfer[ch].busy != 0U)
     {
         error = I2C_BUSY;
+    }
+    else if (I2C_enuWaitStop(ch) != I2C_OK)
+    {
+        error = I2C_BUS_BUSY;
     }
     else if (((I2C_base[ch]->SR2 & I2C_SR2_BUSY_MASK) != 0U) &&
              ((I2C_base[ch]->SR2 & I2C_SR2_MSL_MASK) == 0U))
@@ -383,6 +402,10 @@ I2C_errCode_t I2C_enuReceiveAsyncCh(I2C_ch_t ch, uint8_t addr, uint8_t *buf, uin
     else if (I2C_xfer[ch].busy != 0U)
     {
         error = I2C_BUSY;
+    }
+    else if (I2C_enuWaitStop(ch) != I2C_OK)
+    {
+        error = I2C_BUS_BUSY;
     }
     else if (((I2C_base[ch]->SR2 & I2C_SR2_BUSY_MASK) != 0U) &&
              ((I2C_base[ch]->SR2 & I2C_SR2_MSL_MASK) == 0U))
@@ -614,4 +637,3 @@ void I2C3_ER_IRQHandler(void)
 {
     I2C_vErIrqHandler(I2C_CH_3);
 }
-

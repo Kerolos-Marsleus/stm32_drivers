@@ -26,6 +26,7 @@ _Static_assert(offsetof(I2C_reg_t, FLTR) == 0x24U, "I2C register map mismatch");
 #define I2C_I2C3_BASE (0x40005C00UL)
 
 #define I2C_PIN_COUNT (2U)
+#define I2C_STOP_TIMEOUT (2000U)
 
 /* ---- CR1 ---- */
 #define I2C_CR1_PE_POS    (0U)

@@ -5,6 +5,10 @@
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context);
 static void HCOMM_vUartRxDone(UART_errCode_t status, uint32_t context);
 
+static void HCOMM_vSpiTxDone(SPI_errCode_t status, uint32_t context);
+static void HCOMM_vSpiRxDone(SPI_errCode_t status, uint32_t context);
+static void HCOMM_vSpiTransferDone(SPI_errCode_t status, uint32_t context);
+
 static HCOMM_errCode_t HCOMM_enuUartSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
 {
     HCOMM_errCode_t error = HCOMM_OK;
@@ -47,6 +51,47 @@ static HCOMM_errCode_t HCOMM_enuUartRecv(HCOMM_inst_t *self, uint8_t *buf, uint1
     return error;
 }
 
+static HCOMM_errCode_t HCOMM_enuSpiStart(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
+                                         uint16_t len, SPI_cbf_t done)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self->txBusy != 0U) || (self->rxBusy != 0U))
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        self->txBusy = 1U;
+        self->rxBusy = 1U;
+        if (SPI_enuTransferAsyncCh(self->cfg.device.spiCfg.channel, txBuf, rxBuf, len, done,
+                                   (uint32_t)self) != SPI_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
+            self->txBusy = 0U;
+            self->rxBusy = 0U;
+        }
+    }
+
+    return error;
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
+    return HCOMM_enuSpiStart(self, buf, NULL, len, HCOMM_vSpiTxDone);
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    return HCOMM_enuSpiStart(self, NULL, buf, len, HCOMM_vSpiRxDone);
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiTransfer(HCOMM_inst_t *self, const uint8_t *txBuf,
+                                            uint8_t *rxBuf, uint16_t len)
+{
+    return HCOMM_enuSpiStart(self, txBuf, rxBuf, len, HCOMM_vSpiTransferDone);
+}
+
 HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
 {
     HCOMM_errCode_t error = HCOMM_OK;
@@ -78,6 +123,20 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
             {
                 inst->send = HCOMM_enuUartSend;
                 inst->recv = HCOMM_enuUartRecv;
+            }
+            break;
+        }
+        case HCOMM_PROTOCOL_SPI:
+        {
+            if (SPI_enuInitCh(&inst->cfg.device.spiCfg) != SPI_OK)
+            {
+                error = HCOMM_DRIVER_ERROR;
+            }
+            else
+            {
+                inst->send     = HCOMM_enuSpiSend;
+                inst->recv     = HCOMM_enuSpiRecv;
+                inst->transfer = HCOMM_enuSpiTransfer;
             }
             break;
         }
@@ -167,7 +226,9 @@ HCOMM_errCode_t HCOMM_enuTransfer(HCOMM_inst_t *self, const uint8_t *txBuf, uint
     else if (self->transfer == NULL)
     {
         error = HCOMM_NOT_SUPPORTED;
-    }else{
+    }
+    else
+    {
         error = self->transfer(self, txBuf, rxBuf, len);
     }
     return error;
@@ -194,4 +255,33 @@ static void HCOMM_vUartRxDone(UART_errCode_t status, uint32_t context)
     {
         self->cbf(HCOMM_EVENT_RX_DONE, result, self);
     }
+}
+
+static void HCOMM_vSpiFinish(SPI_errCode_t status, uint32_t context, HCOMM_event_t event)
+{
+    HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
+    HCOMM_errCode_t result = (status == SPI_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
+
+    self->rxBusy = 0U;
+    self->txBusy = 0U;
+
+    if (self->cbf != NULL)
+    {
+        self->cbf(event, result, self);
+    }
+}
+
+static void HCOMM_vSpiTxDone(SPI_errCode_t status, uint32_t context)
+{
+    HCOMM_vSpiFinish(status, context, HCOMM_EVENT_TX_DONE);
+}
+
+static void HCOMM_vSpiRxDone(SPI_errCode_t status, uint32_t context)
+{
+    HCOMM_vSpiFinish(status, context, HCOMM_EVENT_RX_DONE);
+}
+
+static void HCOMM_vSpiTransferDone(SPI_errCode_t status, uint32_t context)
+{
+    HCOMM_vSpiFinish(status, context, HCOMM_EVENT_TRANSFER_DONE);
 }

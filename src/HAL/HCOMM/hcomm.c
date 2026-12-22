@@ -9,6 +9,9 @@ static void HCOMM_vSpiTxDone(SPI_errCode_t status, uint32_t context);
 static void HCOMM_vSpiRxDone(SPI_errCode_t status, uint32_t context);
 static void HCOMM_vSpiTransferDone(SPI_errCode_t status, uint32_t context);
 
+static void HCOMM_vI2cTxDone(I2C_errCode_t status, uint32_t context);
+static void HCOMM_vI2cRxDone(I2C_errCode_t status, uint32_t context);
+
 static HCOMM_errCode_t HCOMM_enuUartSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
 {
     HCOMM_errCode_t error = HCOMM_OK;
@@ -92,6 +95,50 @@ static HCOMM_errCode_t HCOMM_enuSpiTransfer(HCOMM_inst_t *self, const uint8_t *t
     return HCOMM_enuSpiStart(self, txBuf, rxBuf, len, HCOMM_vSpiTransferDone);
 }
 
+static HCOMM_errCode_t HCOMM_enuI2cSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self->txBusy != 0U) || (self->rxBusy != 0U))
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        self->txBusy = 1U;
+        if (I2C_enuSendAsyncCh(self->cfg.device.i2cCfg.channel, self->cfg.i2cAddr, buf, len,
+                               I2C_STOP, HCOMM_vI2cTxDone, (uint32_t)self) != I2C_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
+            self->txBusy = 0U;
+        }
+    }
+
+    return error;
+}
+
+static HCOMM_errCode_t HCOMM_enuI2cRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self->txBusy != 0U) || (self->rxBusy != 0U))
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        self->rxBusy = 1U;
+        if (I2C_enuReceiveAsyncCh(self->cfg.device.i2cCfg.channel, self->cfg.i2cAddr, buf, len,
+                                  I2C_STOP, HCOMM_vI2cRxDone, (uint32_t)self) != I2C_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
+            self->rxBusy = 0U;
+        }
+    }
+
+    return error;
+}
+
 HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
 {
     HCOMM_errCode_t error = HCOMM_OK;
@@ -137,6 +184,19 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
                 inst->send     = HCOMM_enuSpiSend;
                 inst->recv     = HCOMM_enuSpiRecv;
                 inst->transfer = HCOMM_enuSpiTransfer;
+            }
+            break;
+        }
+        case HCOMM_PROTOCOL_I2C:
+        {
+            if (I2C_enuInitCh(&inst->cfg.device.i2cCfg) != I2C_OK)
+            {
+                error = HCOMM_DRIVER_ERROR;
+            }
+            else
+            {
+                inst->send = HCOMM_enuI2cSend;
+                inst->recv = HCOMM_enuI2cRecv;
             }
             break;
         }
@@ -284,4 +344,27 @@ static void HCOMM_vSpiRxDone(SPI_errCode_t status, uint32_t context)
 static void HCOMM_vSpiTransferDone(SPI_errCode_t status, uint32_t context)
 {
     HCOMM_vSpiFinish(status, context, HCOMM_EVENT_TRANSFER_DONE);
+}
+
+static void HCOMM_vI2cFinish(I2C_errCode_t status, uint32_t context, HCOMM_event_t event)
+{
+    HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
+    HCOMM_errCode_t result = (status == I2C_OK) ? HCOMM_OK : HCOMM_DRIVER_ERROR;
+
+    self->txBusy = 0U;
+    self->rxBusy = 0U;
+    if (self->cbf != NULL)
+    {
+        self->cbf(event, result, self);
+    }
+}
+
+static void HCOMM_vI2cTxDone(I2C_errCode_t status, uint32_t context)
+{
+    HCOMM_vI2cFinish(status, context, HCOMM_EVENT_TX_DONE);
+}
+
+static void HCOMM_vI2cRxDone(I2C_errCode_t status, uint32_t context)
+{
+    HCOMM_vI2cFinish(status, context, HCOMM_EVENT_RX_DONE);
 }

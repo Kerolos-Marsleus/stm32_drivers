@@ -42,7 +42,7 @@ Rule: a layer only uses layers **below** it.
 
 | Driver | What it does |
 |---|---|
-| HCOMM | one object-oriented API for UART, SPI and I2C |
+| HCOMM | one object-oriented API for UART, SPI and I2C, by interrupt or DMA |
 | HSERIAL, HSPI, HADC | UART, SPI and ADC by interrupt or DMA, chosen in the config |
 | HLED, HSWITCH, HKEYPAD, HLCD | LEDs, debounced buttons, matrix keypad, 16x2 LCD |
 
@@ -58,20 +58,26 @@ static HCOMM_inst_t uart;
 HCOMM_enuCreateInst(&cfg, &uart);   /* picks the backend from cfg.protocol */
 HCOMM_enuSetCbf(&uart, onDone);     /* onDone(event, status, inst), called from the ISR */
 HCOMM_enuSend(&uart, buf, len);     /* or: uart.send(&uart, buf, len) */
+HCOMM_enuSendDma(&uart, buf, len);  /* same, by DMA: needs cfg.dmaEn = 1U */
 ```
 
 `CreateInst` stores function pointers in the object, so a call goes straight to the right
 protocol with no `switch`. It is a C++ virtual method written in C.
 
-| | send | recv | transfer |
-|---|---|---|---|
-| UART | yes, can run together with recv | yes | not supported |
-| SPI  | yes | yes (clocks out 0xFF) | yes |
-| I2C  | yes | yes | not supported |
+| | send | recv | transfer | sendDma, recvDma | transferDma |
+|---|---|---|---|---|---|
+| UART | yes, can run together with recv | yes | not supported | yes | not supported |
+| SPI  | yes | yes (clocks out 0xFF) | yes | yes | yes |
+| I2C  | yes | yes | not supported | not yet | not supported |
+
+With `dmaEn = 1U`, the same object can use both the interrupt and the DMA methods.
+The app fills `txDma` and `rxDma` in the config, and enables the DMA clock.
 
 **Limits**
 
-- Interrupt mode only, no DMA yet.
+- I2C has no DMA yet.
+- SPI moves 8-bit frames only; `SPI_FRAME_16BIT` is not rejected, so do not use it.
+- UART `sendDma` reports `TX_DONE` 1-2 bytes before the last bit leaves the pin.
 - One object per hardware channel.
 - Start an object's transfers from one place only (main or its callback).
 - The app drives SPI chip select.

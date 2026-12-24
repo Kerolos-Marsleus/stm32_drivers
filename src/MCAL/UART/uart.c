@@ -1,10 +1,10 @@
 #include "uart.h"
+#include "cmsis_compiler.h"
 #include "nvic.h"
 #include "rcc.h"
 #include "uart_cfg.h"
 #include "uart_priv.h"
 #include <stddef.h>
-#include "cmsis_compiler.h"
 
 extern const UART_cfg_t   UART_cfg[UART_COUNT];
 static const RCC_periph_t UART_rccPeriph[UART_CH_COUNT] = {
@@ -212,7 +212,7 @@ static UART_errCode_t UART_enuStartTx(UART_CH_t ch, const uint8_t *buf, uint16_t
         UART_tx[ch].len     = len;
         UART_tx[ch].idx     = 0U;
         UART_tx[ch].busy    = 1U;
-        uint32_t primask = __get_PRIMASK();
+        uint32_t primask    = __get_PRIMASK();
         __disable_irq();
         UART_base[ch]->CR1 |= (UART_CR1_TXEIE_MASK);
         __set_PRIMASK(primask);
@@ -249,7 +249,7 @@ static UART_errCode_t UART_enuStartRx(UART_CH_t ch, uint8_t *buf, uint16_t len, 
         UART_rx[ch].len     = len;
         UART_rx[ch].idx     = 0U;
         UART_rx[ch].busy    = 1U;
-        uint32_t primask = __get_PRIMASK();
+        uint32_t primask    = __get_PRIMASK();
         __disable_irq();
         UART_base[ch]->CR1 |= (UART_CR1_RXNEIE_MASK);
         __set_PRIMASK(primask);
@@ -331,6 +331,33 @@ UART_errCode_t UART_enuSetDmaCh(UART_CH_t ch, UART_dma_t dma)
         cr3 &= ~(UART_CR3_DMA_MASK);
         cr3 |= ((uint32_t)dma << UART_CR3_DMAR_POS);
         UART_base[ch]->CR3 = cr3;
+    }
+    return error;
+}
+/* this to contorl only one bit without turning of the other bit*/
+UART_errCode_t UART_enuDmaCtrlCh(UART_CH_t ch, UART_dma_t dma, uint8_t enable)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if (((uint32_t)dma & ~(uint32_t)UART_dir[ch]) != 0U)
+    {
+        error = UART_INVALID_CFG;
+    }
+    else
+    {
+        const uint32_t mask    = (uint32_t)dma << UART_CR3_DMAR_POS;
+        uint32_t       primask = __get_PRIMASK();
+        __disable_irq();
+        if (enable != 0U)
+        {
+            UART_base[ch]->CR3 |= mask;
+        }else{
+            UART_base[ch]->CR3 &= ~mask;
+        }
+        __set_PRIMASK(primask);
     }
     return error;
 }

@@ -76,7 +76,7 @@ struct HCOMM_inst_s
                             which one is running*/
 };
 
-HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst);
+HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *self);
 HCOMM_errCode_t HCOMM_enuSetCbf(HCOMM_inst_t *self, HCOMM_cbf_t cbf);
 HCOMM_errCode_t HCOMM_enuSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len);
 HCOMM_errCode_t HCOMM_enuRecv(HCOMM_inst_t *self, uint8_t *buf, uint16_t len);

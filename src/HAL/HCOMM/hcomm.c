@@ -224,57 +224,178 @@ static HCOMM_errCode_t HCOMM_enuDmaSetup(const DMA_streamCfg_t *streamCfg,
     return error;
 }
 
-static HCOMM_errCode_t HCOMM_enuUartDmaInit(HCOMM_inst_t *inst)
+static HCOMM_errCode_t HCOMM_enuUartDmaInit(HCOMM_inst_t *self)
 {
     HCOMM_errCode_t error =
-        HCOMM_enuDmaSetup(&inst->cfg.txDma, DMA_DIR_MEM_TO_PERIPH, HCOMM_vUartTxDmaDone, inst);
+        HCOMM_enuDmaSetup(&self->cfg.txDma, DMA_DIR_MEM_TO_PERIPH, HCOMM_vUartTxDmaDone, self);
 
     if (error == HCOMM_OK)
     {
         error =
-            HCOMM_enuDmaSetup(&inst->cfg.rxDma, DMA_DIR_PERIPH_TO_MEM, HCOMM_vUartRxDmaDone, inst);
+            HCOMM_enuDmaSetup(&self->cfg.rxDma, DMA_DIR_PERIPH_TO_MEM, HCOMM_vUartRxDmaDone, self);
     }
     if (error == HCOMM_OK)
     {
-        inst->sendDma = HCOMM_enuUartSendDma;
-        inst->recvDma = HCOMM_enuUartRecvDma;
+        self->sendDma = HCOMM_enuUartSendDma;
+        self->recvDma = HCOMM_enuUartRecvDma;
     }
     return error;
 }
 
-HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
+static HCOMM_errCode_t HCOMM_enuSpiStartDma(HCOMM_inst_t *self, const uint8_t *txBuf,
+                                            uint8_t *rxBuf, uint16_t len, HCOMM_event_t event)
 {
     HCOMM_errCode_t error = HCOMM_OK;
 
-    if ((cfg == NULL) || (inst == NULL))
+    if ((self->txBusy != 0U) || (self->rxBusy != 0U))
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        const SPI_ch_t         ch    = self->cfg.device.spiCfg.channel;
+        uint32_t               dr    = 0U;
+        const DMA_streamCfg_t *txDma = &self->cfg.txDma;
+        const DMA_streamCfg_t *rxDma = &self->cfg.rxDma;
+        uint32_t               txAddr;
+        uint32_t               rxAddr;
+        DMA_state_t            txInc;
+        DMA_state_t            rxInc;
+
+        self->txBusy = 1U;
+        self->rxBusy = 1U;
+        self->event  = event;
+
+        if (txBuf == NULL)
+        {
+            txAddr = (uint32_t)&HCOMM_spiTxDummy;
+            txInc  = DMA_DISABLE;
+        }
+        else
+        {
+            txAddr = (uint32_t)txBuf;
+            txInc  = DMA_ENABLE;
+        }
+
+        if (rxBuf == NULL)
+        {
+            rxAddr = (uint32_t)&HCOMM_spiRxDummy;
+            rxInc  = DMA_DISABLE;
+        }
+        else
+        {
+            rxAddr = (uint32_t)rxBuf;
+            rxInc  = DMA_ENABLE;
+        }
+
+        if (DMA_enuSetMemInc(txDma->controller, txDma->stream, txInc) != DMA_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else if (DMA_enuSetMemInc(rxDma->controller, rxDma->stream, rxInc) != DMA_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else if (SPI_enuGetDataRegAddrCh(ch, &dr) != SPI_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else if (DMA_enuStart(rxDma->controller, rxDma->stream, dr, rxAddr, len) != DMA_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else if (DMA_enuStart(txDma->controller, txDma->stream, txAddr, dr, len) != DMA_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else if (SPI_enuSetDmaCh(ch, SPI_DMA_TX_RX) != SPI_OK)
+        {
+            error = HCOMM_DRIVER_ERROR;
+        }
+        else
+        {
+        }
+
+        if (error != HCOMM_OK)
+        {
+            (void)DMA_enuStop(txDma->controller, txDma->stream);
+            (void)DMA_enuStop(rxDma->controller, rxDma->stream);
+            (void)SPI_enuSetDmaCh(ch, SPI_DMA_NONE);
+            self->txBusy = 0U;
+            self->rxBusy = 0U;
+        }
+    }
+    return error;
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiSendDma(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
+{
+    return HCOMM_enuSpiStartDma(self, buf, NULL, len, HCOMM_EVENT_TX_DONE);
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiRecvDma(HCOMM_inst_t *self, uint8_t *buf, uint16_t len)
+{
+    return HCOMM_enuSpiStartDma(self, NULL, buf, len, HCOMM_EVENT_RX_DONE);
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiTransferDma(HCOMM_inst_t *self, const uint8_t *txBuf,
+                                               uint8_t *rxBuf, uint16_t len)
+{
+    return HCOMM_enuSpiStartDma(self, txBuf, rxBuf, len, HCOMM_EVENT_TRANSFER_DONE);
+}
+
+static HCOMM_errCode_t HCOMM_enuSpiDmaInit(HCOMM_inst_t *self)
+{
+    HCOMM_errCode_t error =
+        HCOMM_enuDmaSetup(&self->cfg.txDma, DMA_DIR_MEM_TO_PERIPH, HCOMM_vSpiTxDmaDone, self);
+
+    if (error == HCOMM_OK)
+    {
+        error =
+            HCOMM_enuDmaSetup(&self->cfg.rxDma, DMA_DIR_PERIPH_TO_MEM, HCOMM_vSpiRxDmaDone, self);
+    }
+    if (error == HCOMM_OK)
+    {
+        self->sendDma     = HCOMM_enuSpiSendDma;
+        self->recvDma     = HCOMM_enuSpiRecvDma;
+        self->transferDma = HCOMM_enuSpiTransferDma;
+    }
+    return error;
+}
+
+HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *self)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((cfg == NULL) || (self == NULL))
     {
         error = HCOMM_NULLPTR;
     }
     else
     {
-        inst->send        = NULL;
-        inst->recv        = NULL;
-        inst->cbf         = NULL;
-        inst->transfer    = NULL;
-        inst->sendDma     = NULL;
-        inst->recvDma     = NULL;
-        inst->transferDma = NULL;
-        inst->txBusy      = 0U;
-        inst->rxBusy      = 0U;
+        self->send        = NULL;
+        self->recv        = NULL;
+        self->cbf         = NULL;
+        self->transfer    = NULL;
+        self->sendDma     = NULL;
+        self->recvDma     = NULL;
+        self->transferDma = NULL;
+        self->txBusy      = 0U;
+        self->rxBusy      = 0U;
 
-        inst->cfg = *cfg;
+        self->cfg = *cfg;
 
         switch (cfg->protocol)
         {
         case HCOMM_PROTOCOL_UART:
         {
-            if (UART_enuInitCh(&inst->cfg.device.uartCfg) != UART_OK)
+            if (UART_enuInitCh(&self->cfg.device.uartCfg) != UART_OK)
             {
                 error = HCOMM_DRIVER_ERROR;
             }
-            else if (inst->cfg.dmaEn != 0U)
+            else if (self->cfg.dmaEn != 0U)
             {
-                error = HCOMM_enuUartDmaInit(inst);
+                error = HCOMM_enuUartDmaInit(self);
             }
             else
             {
@@ -282,35 +403,43 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *inst)
             }
             if (error == HCOMM_OK)
             {
-                inst->send = HCOMM_enuUartSend;
-                inst->recv = HCOMM_enuUartRecv;
+                self->send = HCOMM_enuUartSend;
+                self->recv = HCOMM_enuUartRecv;
             }
             break;
         }
         case HCOMM_PROTOCOL_SPI:
         {
-            if (SPI_enuInitCh(&inst->cfg.device.spiCfg) != SPI_OK)
+            if (SPI_enuInitCh(&self->cfg.device.spiCfg) != SPI_OK)
             {
                 error = HCOMM_DRIVER_ERROR;
             }
+            else if (self->cfg.dmaEn != 0U)
+            {
+                error = HCOMM_enuSpiDmaInit(self);
+            }
             else
             {
-                inst->send     = HCOMM_enuSpiSend;
-                inst->recv     = HCOMM_enuSpiRecv;
-                inst->transfer = HCOMM_enuSpiTransfer;
+                /* interrupt */
+            }
+            if (error == HCOMM_OK)
+            {
+                self->send     = HCOMM_enuSpiSend;
+                self->recv     = HCOMM_enuSpiRecv;
+                self->transfer = HCOMM_enuSpiTransfer;
             }
             break;
         }
         case HCOMM_PROTOCOL_I2C:
         {
-            if (I2C_enuInitCh(&inst->cfg.device.i2cCfg) != I2C_OK)
+            if (I2C_enuInitCh(&self->cfg.device.i2cCfg) != I2C_OK)
             {
                 error = HCOMM_DRIVER_ERROR;
             }
             else
             {
-                inst->send = HCOMM_enuI2cSend;
-                inst->recv = HCOMM_enuI2cRecv;
+                self->send = HCOMM_enuI2cSend;
+                self->recv = HCOMM_enuI2cRecv;
             }
             break;
         }
@@ -575,5 +704,40 @@ static void HCOMM_vUartRxDmaDone(DMA_errCode_t status, uint32_t context)
     if (self->cbf != NULL)
     {
         self->cbf(HCOMM_EVENT_RX_DONE, result, self);
+    }
+}
+
+static void HCOMM_vSpiDmaFinish(DMA_errCode_t status, uint32_t context)
+{
+    HCOMM_inst_t       *self   = (HCOMM_inst_t *)context;
+    const HCOMM_event_t event  = self->event;
+    HCOMM_errCode_t     result = HCOMM_OK;
+
+    if (status != DMA_OK)
+    {
+        (void)DMA_enuStop(self->cfg.txDma.controller, self->cfg.txDma.stream);
+        (void)DMA_enuStop(self->cfg.rxDma.controller, self->cfg.rxDma.stream);
+        result = HCOMM_DRIVER_ERROR;
+    }
+    (void)SPI_enuSetDmaCh(self->cfg.device.spiCfg.channel, SPI_DMA_NONE);
+
+    self->txBusy = 0U;
+    self->rxBusy = 0U;
+    if (self->cbf != NULL)
+    {
+        self->cbf(event, result, self);
+    }
+}
+
+static void HCOMM_vSpiRxDmaDone(DMA_errCode_t status, uint32_t context)
+{
+    HCOMM_vSpiDmaFinish(status, context);
+}
+
+static void HCOMM_vSpiTxDmaDone(DMA_errCode_t status, uint32_t context)
+{
+    if (status != DMA_OK)
+    {
+        HCOMM_vSpiDmaFinish(status, context);
     }
 }

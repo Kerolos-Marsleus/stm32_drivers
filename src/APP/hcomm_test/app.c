@@ -66,7 +66,7 @@ static void APP_vCommDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_ins
     else if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) && (step == 1U))
     {
         step = 2U;
-        if (APP_spi.transfer(&APP_spi, APP_spiTx, APP_spiRx, sizeof(APP_spiTx)) != HCOMM_OK)
+        if (APP_spi.transferDma(&APP_spi, APP_spiTx, APP_spiRx, sizeof(APP_spiTx)) != HCOMM_OK)
         {
             (void)inst->send(inst, APP_spiFail, sizeof(APP_spiFail) - 1U);
         }
@@ -106,7 +106,7 @@ void APP_vInit(void)
                 .txPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN2},
                 .rxPin        = {.port = GPIO_PORTA, .pin = GPIO_PIN3},
             },
-        .dmaEn  = 1U,
+        .dmaEn = 1U,
         .txDma = {.controller = DMA_1,
                   .stream     = DMA_STREAM_6,
                   .channel    = DMA_CHANNEL_4,
@@ -151,8 +151,21 @@ void APP_vInit(void)
                 .misoPin   = {.port = GPIO_PORTB, .pin = GPIO_PIN4},
                 .mosiPin   = {.port = GPIO_PORTB, .pin = GPIO_PIN5},
             },
+        .dmaEn = 1U,
+        .txDma = {.controller = DMA_2,
+                  .stream     = DMA_STREAM_3,
+                  .channel    = DMA_CHANNEL_3,
+                  .priority   = DMA_PRIORITY_MEDIUM},
+        .rxDma = {.controller = DMA_2,
+                  .stream     = DMA_STREAM_2,
+                  .channel    = DMA_CHANNEL_3,
+                  .priority   = DMA_PRIORITY_HIGH},
     };
     if (RCC_enuPeriphClkCtrl(RCC_GPIOB, RCC_ENABLE) != RCC_OK)
+    {
+        APP_vErrorHandler();
+    }
+    if (RCC_enuPeriphClkCtrl(RCC_DMA2, RCC_ENABLE) != RCC_OK)
     {
         APP_vErrorHandler();
     }

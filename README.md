@@ -59,19 +59,24 @@ HCOMM_enuCreateInst(&cfg, &uart);   /* picks the backend from cfg.protocol */
 HCOMM_enuSetCbf(&uart, onDone);     /* onDone(event, status, inst), called from the ISR */
 HCOMM_enuSend(&uart, buf, len);     /* or: uart.send(&uart, buf, len) */
 HCOMM_enuSendDma(&uart, buf, len);  /* same, by DMA: needs cfg.dmaEn = 1U */
+
+HCOMM_enuWriteRead(&sensor, &reg, 1U, data, 6U);  /* I2C: write reg, repeated START, read 6 bytes */
 ```
 
 `CreateInst` stores function pointers in the object, so a call goes straight to the right
 protocol with no `switch`. It is a C++ virtual method written in C.
 
-| | send | recv | transfer | sendDma, recvDma | transferDma |
-|---|---|---|---|---|---|
-| UART | yes, can run together with recv | yes | not supported | yes | not supported |
-| SPI  | yes | yes (clocks out 0xFF) | yes | yes | yes |
-| I2C  | yes | yes | not supported | not yet | not supported |
+| | send | recv | transfer | sendDma, recvDma | transferDma | writeRead |
+|---|---|---|---|---|---|---|
+| UART | yes, can run together with recv | yes | not supported | yes | not supported | not supported |
+| SPI  | yes | yes (clocks out 0xFF) | yes | yes | yes | not supported |
+| I2C  | yes | yes | not supported | not yet | not supported | yes |
 
 With `dmaEn = 1U`, the same object can use both the interrupt and the DMA methods.
 The app fills `txDma` and `rxDma` in the config, and enables the DMA clock.
+
+`transfer` sends and receives at the same time. `writeRead` writes first, then reads, and calls
+the callback once with `HCOMM_EVENT_TRANSFER_DONE`.
 
 **Limits**
 

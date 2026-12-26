@@ -57,7 +57,8 @@ typedef HCOMM_errCode_t (*HCOMM_sendFn_t)(HCOMM_inst_t *self, const uint8_t *buf
 typedef HCOMM_errCode_t (*HCOMM_recvFn_t)(HCOMM_inst_t *self, uint8_t *buf, uint16_t len);
 typedef HCOMM_errCode_t (*HCOMM_transferFn_t)(HCOMM_inst_t *self, const uint8_t *txBuf,
                                               uint8_t *rxBuf, uint16_t len);
-
+typedef HCOMM_errCode_t (*HCOMM_writeReadFn_t)(HCOMM_inst_t *self, const uint8_t *txBuf,
+                                               uint16_t txLen, uint8_t *rxBuf, uint16_t rxLen);
 struct HCOMM_inst_s
 {
     HCOMM_sendFn_t     send;
@@ -68,10 +69,15 @@ struct HCOMM_inst_s
     HCOMM_recvFn_t     recvDma;
     HCOMM_transferFn_t transferDma;
 
+    HCOMM_writeReadFn_t writeRead;
+
     HCOMM_cfg_t      cfg;
     HCOMM_cbf_t      cbf;
     volatile uint8_t txBusy;
     volatile uint8_t rxBusy;
+
+    uint8_t      *rxBuf;
+    uint16_t      rxLen;
     HCOMM_event_t event; /* for spi all three methods share one dma cbf so the object must remember
                             which one is running*/
 };
@@ -86,4 +92,6 @@ HCOMM_errCode_t HCOMM_enuSendDma(HCOMM_inst_t *self, const uint8_t *buf, uint16_
 HCOMM_errCode_t HCOMM_enuRecvDma(HCOMM_inst_t *self, uint8_t *buf, uint16_t len);
 HCOMM_errCode_t HCOMM_enuTransferDma(HCOMM_inst_t *self, const uint8_t *txBuf, uint8_t *rxBuf,
                                      uint16_t len);
+HCOMM_errCode_t HCOMM_enuWriteRead(HCOMM_inst_t *self, const uint8_t *txBuf, uint16_t txLen,
+                                   uint8_t *rxBuf, uint16_t rxLen);
 #endif /* HCOMM_H */

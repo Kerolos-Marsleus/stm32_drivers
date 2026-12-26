@@ -24,14 +24,11 @@ static const uint8_t APP_i2cFail[] = "I2C FAIL\r\n";
 
 static void APP_vI2cDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_inst_t *inst)
 {
-    if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) &&
-        (inst->recv(inst, &APP_i2cRx, 1U) == HCOMM_OK))
+    (void)inst;
+    if ((event == HCOMM_EVENT_TRANSFER_DONE) && (status == HCOMM_OK) &&
+        ((APP_i2cRx & APP_I2C_DATA_MASK) == (APP_i2cTx[0] & APP_I2C_DATA_MASK)))
     {
-        /* written now read it back */
-    }
-    else if ((event == HCOMM_EVENT_RX_DONE) && (status == HCOMM_OK) &&
-             (APP_i2cRx & APP_I2C_DATA_MASK) == (APP_i2cTx[0] & APP_I2C_DATA_MASK))
-    {
+
         (void)HCOMM_enuSend(&APP_uart, APP_i2cOk, sizeof(APP_i2cOk) - 1U);
     }
     else
@@ -74,7 +71,7 @@ static void APP_vCommDone(HCOMM_event_t event, HCOMM_errCode_t status, HCOMM_ins
     else if ((event == HCOMM_EVENT_TX_DONE) && (status == HCOMM_OK) && (step == 2U))
     {
         step = 3U;
-        if (APP_i2c.send(&APP_i2c, APP_i2cTx, sizeof(APP_i2cTx)) != HCOMM_OK)
+        if (APP_i2c.writeRead(&APP_i2c, APP_i2cTx, sizeof(APP_i2cTx), &APP_i2cRx, 1U) != HCOMM_OK)
         {
             (void)inst->send(inst, APP_i2cFail, sizeof(APP_i2cFail) - 1U);
         }

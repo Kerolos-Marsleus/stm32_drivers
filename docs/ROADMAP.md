@@ -3,7 +3,7 @@
 What the drivers do not support yet, in the order it should be done.
 Small per-app tasks stay in `TODO.md`.
 
-**Status (22 Dec 2026): 27 of 46 important features done (59%).**
+**Status (26 Dec 2026): 29 of 46 important features done (63%).**
 Tick a box when it is tested on the board, then update this line.
 
 ## 1. Fix first: wrong or silent behaviour in existing drivers
@@ -11,8 +11,7 @@ Tick a box when it is tested on the board, then update this line.
 - [ ] **RCC: flash wait states.** `RCC_enuSysClkSelect` never sets `FLASH_ACR.LATENCY`. Above 30 MHz
       the CPU reads flash too fast and crashes, so 84 MHz is not usable. Set the latency before
       switching up and after switching down (RM0368, embedded flash chapter).
-- [ ] **I2C: repeated START.** The `stop` argument is saved but never used: STOP is always sent.
-      Many sensors need write-register, repeated START, read.
+- [x] **I2C: repeated START.** A send with `I2C_NO_STOP` keeps the bus. HCOMM uses it in `writeRead`.
 - [ ] **UART: error reporting.** The ISR ignores ORE, FE and NF, and the callback always gets
       `UART_OK`.
 - [ ] **SPI: 16-bit frames.** `SPI_FRAME_16BIT` is accepted, but the ISR handles only 8 bits.
@@ -31,7 +30,7 @@ Tick a box when it is tested on the board, then update this line.
 
 ## 3. Extend existing drivers
 
-- [ ] **HCOMM: DMA mode** for UART and SPI (in progress, `feature/hcomm-dma`).
+- [x] **HCOMM: DMA methods** for UART and SPI.
 - [ ] **UART: receive an unknown length** (DMA + IDLE line interrupt).
 - [ ] **DMA: circular mode with half-transfer callback.** The circular bit can be set, but only
       transfer-complete is reported.

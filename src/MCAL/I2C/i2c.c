@@ -293,8 +293,8 @@ I2C_errCode_t I2C_enuIsReadyAsyncCh(I2C_ch_t ch, uint8_t addr, I2C_cbf_t cbf, ui
         I2C_xfer[ch].context = context;
         I2C_xfer[ch].busy    = 1U;
         I2C_xfer[ch].op      = I2C_OP_IS_READY;
-        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK;
         I2C_base[ch]->CR1 |= I2C_CR1_START_MASK;
+        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK;
     }
 
     return error;
@@ -358,8 +358,8 @@ I2C_errCode_t I2C_enuSendAsyncCh(I2C_ch_t ch, uint8_t addr, const uint8_t *buf, 
         I2C_xfer[ch].context = context;
         I2C_xfer[ch].busy    = 1U;
 
-        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK;
         I2C_base[ch]->CR1 |= I2C_CR1_START_MASK;
+        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK;
     }
 
     return error;
@@ -399,6 +399,10 @@ I2C_errCode_t I2C_enuReceiveAsyncCh(I2C_ch_t ch, uint8_t addr, uint8_t *buf, uin
     {
         error = I2C_ZERO_LENGTH;
     }
+    else if (stop == I2C_NO_STOP)
+    {
+        error = I2C_INVALID_CFG;
+    }
     else if (I2C_xfer[ch].busy != 0U)
     {
         error = I2C_BUSY;
@@ -425,8 +429,8 @@ I2C_errCode_t I2C_enuReceiveAsyncCh(I2C_ch_t ch, uint8_t addr, uint8_t *buf, uin
         I2C_xfer[ch].busy    = 1U;
 
         I2C_base[ch]->CR1 |= I2C_CR1_ACK_MASK; /* ACK each received byte */
-        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK;
         I2C_base[ch]->CR1 |= I2C_CR1_START_MASK;
+        I2C_base[ch]->CR2 |= I2C_CR2_ITEVTEN_MASK | I2C_CR2_ITERREN_MASK | I2C_CR2_ITBUFEN_MASK;
     }
 
     return error;
@@ -499,6 +503,7 @@ static void I2C_vFinish(I2C_ch_t ch, I2C_errCode_t status)
 
 static void I2C_vEvIrqHandler(I2C_ch_t ch)
 {
+    const uint32_t cr1 = I2C_base[ch]->CR1;
     const uint32_t sr1 = I2C_base[ch]->SR1;
     if ((sr1 & I2C_SR1_SB_MASK) != 0U)
     {
@@ -537,7 +542,8 @@ static void I2C_vEvIrqHandler(I2C_ch_t ch)
             (void)I2C_base[ch]->SR2;
         }
     }
-    else if (((sr1 & I2C_SR1_BTF_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE))
+    else if (((sr1 & I2C_SR1_BTF_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE) &&
+             ((cr1 & I2C_CR1_START_MASK) == 0U))
     {
         if (I2C_xfer[ch].idx < I2C_xfer[ch].len)
         {
@@ -546,11 +552,15 @@ static void I2C_vEvIrqHandler(I2C_ch_t ch)
         }
         else
         {
-            I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK; /* EV8_2: last byte fully sent */
+            if (I2C_xfer[ch].stop == I2C_STOP)
+            {
+                I2C_base[ch]->CR1 |= I2C_CR1_STOP_MASK; /* EV8_2: last byte fully sent */
+            }
             I2C_vFinish(ch, I2C_OK);
         }
     }
-    else if (((sr1 & I2C_SR1_TXE_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE))
+    else if (((sr1 & I2C_SR1_TXE_MASK) != 0U) && (I2C_xfer[ch].op == I2C_OP_WRITE) &&
+             ((cr1 & I2C_CR1_START_MASK) == 0U))
     {
         if (I2C_xfer[ch].idx < I2C_xfer[ch].len)
         {

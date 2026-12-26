@@ -61,6 +61,13 @@ typedef struct
 } UART_rxState_t;
 static UART_rxState_t UART_rx[UART_CH_COUNT];
 
+typedef struct
+{
+    UART_cbfCtx_t cbfCtx;
+    uint32_t      context;
+} UART_breakState_t;
+static UART_breakState_t UART_break[UART_CH_COUNT];
+
 static UART_direction_t UART_dir[UART_CH_COUNT];
 UART_errCode_t          UART_enuInitCh(const UART_cfg_t *cfg)
 {
@@ -354,7 +361,9 @@ UART_errCode_t UART_enuDmaCtrlCh(UART_CH_t ch, UART_dma_t dma, uint8_t enable)
         if (enable != 0U)
         {
             UART_base[ch]->CR3 |= mask;
-        }else{
+        }
+        else
+        {
             UART_base[ch]->CR3 &= ~mask;
         }
         __set_PRIMASK(primask);
@@ -408,8 +417,78 @@ UART_errCode_t UART_enuGetDataRegAddr(UART_id_t id, uint32_t *ptr_addr)
     return error;
 }
 
+UART_errCode_t UART_enuLinEnableCh(UART_CH_t ch)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if ((UART_base[ch]->CR2 & UART_CR2_STOP_MASK) != 0U)
+    {
+        error = UART_INVALID_CFG;
+    }
+    else
+    {
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        UART_base[ch]->CR2 |= UART_CR2_LBDL_MASK | UART_CR2_LINEN_MASK;
+        __set_PRIMASK(primask);
+    }
+    return error;
+}
+
+UART_errCode_t UART_enuSendBreakCh(UART_CH_t ch)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else
+    {
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        UART_base[ch]->CR1 |= UART_CR1_SBK_MASK;
+        __set_PRIMASK(primask);
+    }
+    return error;
+}
+
+UART_errCode_t UART_enuSetBreakCbfCh(UART_CH_t ch, UART_cbfCtx_t cbf, uint32_t context)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if (cbf == NULL)
+    {
+        error = UART_NULLPTR;
+    }
+    else
+    {
+        uint32_t primask       = __get_PRIMASK();
+        __disable_irq();
+        UART_break[ch].cbfCtx  = cbf;
+        UART_break[ch].context = context;
+        UART_base[ch]->CR2 |= UART_CR2_LBDIE_MASK;
+        __set_PRIMASK(primask);
+    }
+    return error;
+}
 static void UART_vIrqHandler(UART_CH_t ch)
 {
+    if (((UART_base[ch]->CR2 & UART_CR2_LBDIE_MASK) != 0U) &&
+        ((UART_base[ch]->SR & UART_SR_LBD_MASK) != 0U))
+    {
+        UART_base[ch]->SR = ~UART_SR_LBD_MASK;
+        (void)UART_base[ch]->DR;
+        if (UART_break[ch].cbfCtx != NULL)
+        {
+            UART_break[ch].cbfCtx(UART_OK,UART_break[ch].context);
+        }
+    }
     // transmission
     if (((UART_base[ch]->CR1 & UART_CR1_TXEIE_MASK) != 0U) &&
         ((UART_base[ch]->SR & UART_SR_TXE_MASK) != 0U))

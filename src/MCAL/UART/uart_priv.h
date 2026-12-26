@@ -29,8 +29,12 @@ _Static_assert(offsetof(UART_reg_t, GTPR) == 0x18U, "UART register map mismatch"
 #define UART_SR_TXE_MASK        (1U << UART_SR_TXE_POS)
 #define UART_SR_TC_POS          6U
 #define UART_SR_TC_MASK         (1U << UART_SR_TC_POS)
+#define UART_SR_LBD_POS         8U
+#define UART_SR_LBD_MASK        (1U << UART_SR_LBD_POS)
 
 /* CR1 bits */
+#define UART_CR1_SBK_POS        0U
+#define UART_CR1_SBK_MASK       (1U << UART_CR1_SBK_POS)
 #define UART_CR1_RE_POS         2U   
 #define UART_CR1_RXNEIE_POS     5U   
 #define UART_CR1_RXNEIE_MASK    (1U << UART_CR1_RXNEIE_POS)
@@ -47,6 +51,12 @@ _Static_assert(offsetof(UART_reg_t, GTPR) == 0x18U, "UART register map mismatch"
 /* CR2 bits */
 #define UART_CR2_STOP_POS       12U  
 #define UART_CR2_STOP_MASK      (3U << UART_CR2_STOP_POS)
+#define UART_CR2_LBDL_POS       5U
+#define UART_CR2_LBDL_MASK      (1U << UART_CR2_LBDL_POS)
+#define UART_CR2_LBDIE_POS      6U
+#define UART_CR2_LBDIE_MASK     (1U << UART_CR2_LBDIE_POS)
+#define UART_CR2_LINEN_POS      14U
+#define UART_CR2_LINEN_MASK     (1U << UART_CR2_LINEN_POS)
 
 /* BRR fields */
 #define UART_BRR_MANTISSA_POS   4U   

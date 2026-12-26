@@ -103,4 +103,7 @@ UART_errCode_t UART_enuRecvBufAsyncCh(UART_CH_t ch, uint8_t *buf, uint16_t len, 
 UART_errCode_t UART_enuSetDmaCh(UART_CH_t ch, UART_dma_t dma);
 UART_errCode_t UART_enuDmaCtrlCh(UART_CH_t ch, UART_dma_t dma, uint8_t enable);
 UART_errCode_t UART_enuGetDataRegAddrCh(UART_CH_t ch, uint32_t *ptr_addr);
+UART_errCode_t UART_enuLinEnableCh(UART_CH_t ch);
+UART_errCode_t UART_enuSendBreakCh(UART_CH_t ch);
+UART_errCode_t UART_enuSetBreakCbfCh(UART_CH_t ch, UART_cbfCtx_t cbf, uint32_t context);
 #endif /* UART_H */

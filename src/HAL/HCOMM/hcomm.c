@@ -21,6 +21,9 @@ static void HCOMM_vSpiRxDmaDone(DMA_errCode_t status, uint32_t context);
 static void HCOMM_vI2cTxDone(I2C_errCode_t status, uint32_t context);
 static void HCOMM_vI2cRxDone(I2C_errCode_t status, uint32_t context);
 
+static void HCOMM_vI2cWriteDone(I2C_errCode_t status, uint32_t context);
+static void HCOMM_vI2cReadDone(I2C_errCode_t status, uint32_t context);
+
 static HCOMM_errCode_t HCOMM_enuUartSend(HCOMM_inst_t *self, const uint8_t *buf, uint16_t len)
 {
     HCOMM_errCode_t error = HCOMM_OK;
@@ -192,6 +195,33 @@ static HCOMM_errCode_t HCOMM_enuI2cRecv(HCOMM_inst_t *self, uint8_t *buf, uint16
                                   I2C_STOP, HCOMM_vI2cRxDone, (uint32_t)self) != I2C_OK)
         {
             error        = HCOMM_DRIVER_ERROR;
+            self->rxBusy = 0U;
+        }
+    }
+
+    return error;
+}
+
+static HCOMM_errCode_t HCOMM_enuI2cWriteRead(HCOMM_inst_t *self, const uint8_t *txBuf,
+                                             uint16_t txLen, uint8_t *rxBuf, uint16_t rxLen)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self->txBusy != 0U) || (self->rxBusy != 0U))
+    {
+        error = HCOMM_BUSY;
+    }
+    else
+    {
+        self->txBusy = 1U;
+        self->rxBusy = 1U;
+        self->rxBuf  = rxBuf;
+        self->rxLen  = rxLen;
+        if (I2C_enuSendAsyncCh(self->cfg.device.i2cCfg.channel, self->cfg.i2cAddr, txBuf, txLen,
+                               I2C_NO_STOP, HCOMM_vI2cWriteDone, (uint32_t)self) != I2C_OK)
+        {
+            error        = HCOMM_DRIVER_ERROR;
+            self->txBusy = 0U;
             self->rxBusy = 0U;
         }
     }
@@ -380,6 +410,7 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *self)
         self->sendDma     = NULL;
         self->recvDma     = NULL;
         self->transferDma = NULL;
+        self->writeRead   = NULL;
         self->txBusy      = 0U;
         self->rxBusy      = 0U;
 
@@ -438,8 +469,9 @@ HCOMM_errCode_t HCOMM_enuCreateInst(const HCOMM_cfg_t *cfg, HCOMM_inst_t *self)
             }
             else
             {
-                self->send = HCOMM_enuI2cSend;
-                self->recv = HCOMM_enuI2cRecv;
+                self->send      = HCOMM_enuI2cSend;
+                self->recv      = HCOMM_enuI2cRecv;
+                self->writeRead = HCOMM_enuI2cWriteRead;
             }
             break;
         }
@@ -608,6 +640,31 @@ HCOMM_errCode_t HCOMM_enuTransferDma(HCOMM_inst_t *self, const uint8_t *txBuf, u
 
     return error;
 }
+
+HCOMM_errCode_t HCOMM_enuWriteRead(HCOMM_inst_t *self, const uint8_t *txBuf, uint16_t txLen,
+                                   uint8_t *rxBuf, uint16_t rxLen)
+{
+    HCOMM_errCode_t error = HCOMM_OK;
+
+    if ((self == NULL) || (txBuf == NULL) || (rxBuf == NULL))
+    {
+        error = HCOMM_NULLPTR;
+    }
+    else if ((txLen == 0U) || (rxLen == 0U))
+    {
+        error = HCOMM_INVALID_LEN;
+    }
+    else if (self->writeRead == NULL)
+    {
+        error = HCOMM_NOT_SUPPORTED;
+    }
+    else
+    {
+        error = self->writeRead(self, txBuf, txLen, rxBuf, rxLen);
+    }
+    return error;
+}
+
 static void HCOMM_vUartTxDone(UART_errCode_t status, uint32_t context)
 {
     HCOMM_inst_t   *self   = (HCOMM_inst_t *)context;
@@ -681,6 +738,28 @@ static void HCOMM_vI2cTxDone(I2C_errCode_t status, uint32_t context)
 static void HCOMM_vI2cRxDone(I2C_errCode_t status, uint32_t context)
 {
     HCOMM_vI2cFinish(status, context, HCOMM_EVENT_RX_DONE);
+}
+
+static void HCOMM_vI2cReadDone(I2C_errCode_t status, uint32_t context)
+{
+    HCOMM_vI2cFinish(status, context, HCOMM_EVENT_TRANSFER_DONE);
+}
+
+static void HCOMM_vI2cWriteDone(I2C_errCode_t status, uint32_t context)
+{
+    HCOMM_inst_t *self   = (HCOMM_inst_t *)context;
+    I2C_errCode_t result = status;
+
+    if (result == I2C_OK)
+    {
+        result =
+            I2C_enuReceiveAsyncCh(self->cfg.device.i2cCfg.channel, self->cfg.i2cAddr, self->rxBuf,
+                                  self->rxLen, I2C_STOP, HCOMM_vI2cReadDone, context);
+    }
+    if (result != I2C_OK)
+    {
+        HCOMM_vI2cFinish(result, context, HCOMM_EVENT_TRANSFER_DONE);
+    }
 }
 
 static void HCOMM_vUartTxDmaDone(DMA_errCode_t status, uint32_t context)

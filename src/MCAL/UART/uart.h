@@ -106,4 +106,6 @@ UART_errCode_t UART_enuGetDataRegAddrCh(UART_CH_t ch, uint32_t *ptr_addr);
 UART_errCode_t UART_enuLinEnableCh(UART_CH_t ch);
 UART_errCode_t UART_enuSendBreakCh(UART_CH_t ch);
 UART_errCode_t UART_enuSetBreakCbfCh(UART_CH_t ch, UART_cbfCtx_t cbf, uint32_t context);
+UART_errCode_t UART_enuSendByteCh(UART_CH_t ch, uint8_t byte);
+
 #endif /* UART_H */

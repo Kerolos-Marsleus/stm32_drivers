@@ -477,6 +477,28 @@ UART_errCode_t UART_enuSetBreakCbfCh(UART_CH_t ch, UART_cbfCtx_t cbf, uint32_t c
     }
     return error;
 }
+
+UART_errCode_t UART_enuSendByteCh(UART_CH_t ch, uint8_t byte)
+{
+    UART_errCode_t error = UART_OK;
+    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    {
+        error = UART_INVALID_ID;
+    }
+    else if (UART_tx[ch].busy != 0U)
+    {
+        error = UART_BUSY;
+    }
+    else if ((UART_base[ch]->SR & UART_SR_TXE_MASK) == 0U)
+    {
+        error = UART_BUSY;
+    }
+    else
+    {
+        UART_base[ch]->DR = byte;
+    }
+    return error;
+}
 static void UART_vIrqHandler(UART_CH_t ch)
 {
     if (((UART_base[ch]->CR2 & UART_CR2_LBDIE_MASK) != 0U) &&

@@ -4,6 +4,12 @@
 #include <stdint.h>
 #include <uart.h>
 
+#define HLIN_ID_COUNT  (64U)
+#define HLIN_DATA_MAX  (8U)
+#define HLIN_BYTE_MAX  (0xFFU)
+#define HLIN_SYNC_BYTE (0x55U)
+#define HLIN_NOT_MINE  (0xFFU)
+
 typedef enum
 {
     HLIN_DIR_PUBLISH = 0,
@@ -49,12 +55,9 @@ typedef struct
     uint8_t               txByte;
     uint8_t               rxByte;
     HLIN_nodeCfg_t        cfg;
+    uint8_t               frameIndex[HLIN_ID_COUNT];
 } HLIN_inst_t;
 
-#define HLIN_ID_COUNT  (64U)
-#define HLIN_DATA_MAX  (8U)
-#define HLIN_BYTE_MAX  (0xFFU)
-#define HLIN_SYNC_BYTE (0x55U)
 typedef enum
 {
     HLIN_OK = 0,
@@ -64,7 +67,7 @@ typedef enum
     HLIN_INVALID_LEN,
     HLIN_UART_ERROR,
     HLIN_BUSY,
-
+    HLIN_INVALID_CFG,
 } HLIN_errCode_t;
 
 HLIN_errCode_t HLIN_enuGetPid(uint8_t id, uint8_t *pid);

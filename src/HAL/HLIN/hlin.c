@@ -138,6 +138,52 @@ static void HLIN_vBreakDone(UART_errCode_t status, uint32_t context)
     }
 }
 
+static HLIN_errCode_t HLIN_enuBuildIndex(HLIN_inst_t *self)
+{
+    HLIN_errCode_t error = HLIN_OK;
+
+    for (uint8_t id = 0U; id < HLIN_ID_COUNT; ++id)
+    {
+        self->frameIndex[id] = HLIN_NOT_MINE;
+    }
+
+    if (self->cfg.frames == NULL)
+    {
+        error = HLIN_NULLPTR;
+    }
+
+    for (uint8_t row = 0U; (row < self->cfg.frameCount) && (error == HLIN_OK); ++row)
+    {
+        const HLIN_frameCfg_t *frame = &self->cfg.frames[row];
+        if (frame->data == NULL)
+        {
+            error = HLIN_NULLPTR;
+        }
+        else if (frame->id >= HLIN_ID_COUNT)
+        {
+            error = HLIN_INVALID_ID;
+        }
+        else if ((frame->len == 0U) || (frame->len > HLIN_DATA_MAX))
+        {
+            error = HLIN_INVALID_LEN;
+        }
+        else if (((uint32_t)frame->dir >= (uint32_t)HLIN_DIR_COUNT) ||
+                 ((uint32_t)frame->checksum >= (uint32_t)HLIN_CHECKSUM_COUNT))
+        {
+            error = HLIN_INVALID_CFG;
+        }
+        else if (self->frameIndex[frame->id] != HLIN_NOT_MINE)
+        {
+            error = HLIN_INVALID_CFG;
+        }
+        else
+        {
+            self->frameIndex[frame->id] = row;
+        }
+    }
+    return error;
+}
+
 HLIN_errCode_t HLIN_enuCreateInst(const HLIN_nodeCfg_t *cfg, HLIN_inst_t *self)
 {
     HLIN_errCode_t error = HLIN_OK;
@@ -150,7 +196,11 @@ HLIN_errCode_t HLIN_enuCreateInst(const HLIN_nodeCfg_t *cfg, HLIN_inst_t *self)
         self->cfg    = *cfg;
         self->state  = HLIN_STATE_IDLE;
         UART_CH_t ch = self->cfg.uartCfg.channel;
-        if (UART_enuInitCh(&self->cfg.uartCfg) != UART_OK)
+        error        = HLIN_enuBuildIndex(self);
+        if (error != HLIN_OK)
+        {
+        }
+        else if (UART_enuInitCh(&self->cfg.uartCfg) != UART_OK)
         {
             error = HLIN_UART_ERROR;
         }

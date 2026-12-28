@@ -3,8 +3,7 @@
 
 typedef enum
 {
-    UART_LIN_MASTER = 0,
-    UART_LIN_SLAVE,
+    UART_LIN_SLAVE = 0,
     UART_COUNT
 } UART_id_t;
 

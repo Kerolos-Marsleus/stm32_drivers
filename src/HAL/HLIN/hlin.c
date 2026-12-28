@@ -1,7 +1,6 @@
 #include "hlin.h"
 #include <stddef.h>
 
-
 static const uint8_t HLIN_pidTable[HLIN_ID_COUNT] = {
     0x80U, 0xC1U, 0x42U, 0x03U, 0xC4U, 0x85U, 0x06U, 0x47U, 0x08U, 0x49U, 0xCAU, 0x8BU, 0x4CU,
     0x0DU, 0x8EU, 0xCFU, 0x50U, 0x11U, 0x92U, 0xD3U, 0x14U, 0x55U, 0xD6U, 0x97U, 0xD8U, 0x99U,
@@ -10,25 +9,7 @@ static const uint8_t HLIN_pidTable[HLIN_ID_COUNT] = {
     0xB4U, 0xF5U, 0x76U, 0x37U, 0x78U, 0x39U, 0xBAU, 0xFBU, 0x3CU, 0x7DU, 0xFEU, 0xBFU,
 };
 
-typedef enum
-{
-    HLIN_STATE_IDLE = 0,
-    HLIN_STATE_TX_BREAK,
-    HLIN_STATE_TX_SYNC,
-    HLIN_STATE_TX_PID
-} HLIN_state_t;
-
-typedef struct
-{
-    volatile HLIN_state_t state;
-    uint8_t               pid;
-    uint8_t               txByte;
-    uint8_t               rxByte;
-} HLIN_node_t;
-static HLIN_node_t HLIN_node[UART_CH_COUNT];
-
-static void HLIN_vSendAndListen(UART_CH_t ch, HLIN_state_t next, uint8_t byte);
-
+static void HLIN_vSendAndListen(HLIN_inst_t *self, HLIN_state_t next, uint8_t byte);
 
 HLIN_errCode_t HLIN_enuGetPid(uint8_t id, uint8_t *pid)
 {
@@ -76,15 +57,15 @@ HLIN_errCode_t HLIN_enuCalcChecksum(uint8_t start, const uint8_t *data, uint8_t 
     return error;
 }
 
-HLIN_errCode_t HLIN_enuSendHeader(UART_CH_t ch, uint8_t id)
+HLIN_errCode_t HLIN_enuSendHeader(HLIN_inst_t *self, uint8_t id)
 {
     HLIN_errCode_t error = HLIN_OK;
     uint8_t        pid   = 0U;
-    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    if (self == NULL)
     {
-        error = HLIN_INVALID_CH;
+        error = HLIN_NULLPTR;
     }
-    else if (HLIN_node[ch].state != HLIN_STATE_IDLE)
+    else if (self->state != HLIN_STATE_IDLE)
     {
         error = HLIN_BUSY;
     }
@@ -94,12 +75,12 @@ HLIN_errCode_t HLIN_enuSendHeader(UART_CH_t ch, uint8_t id)
     }
     else
     {
-        HLIN_node[ch].pid   = pid;
-        HLIN_node[ch].state = HLIN_STATE_TX_BREAK;
-        if (UART_enuSendBreakCh(ch) != UART_OK)
+        self->pid   = pid;
+        self->state = HLIN_STATE_TX_BREAK;
+        if (UART_enuSendBreakCh(self->cfg.uartCfg.channel) != UART_OK)
         {
-            HLIN_node[ch].state = HLIN_STATE_IDLE;
-            error               = HLIN_UART_ERROR;
+            self->state = HLIN_STATE_IDLE;
+            error       = HLIN_UART_ERROR;
         }
     }
     return error;
@@ -107,40 +88,40 @@ HLIN_errCode_t HLIN_enuSendHeader(UART_CH_t ch, uint8_t id)
 
 static void HLIN_vByteDone(UART_errCode_t status, uint32_t context)
 {
-    UART_CH_t ch = (UART_CH_t)context;
+    HLIN_inst_t *self = (HLIN_inst_t *)context;
     (void)status;
 
-    if (HLIN_node[ch].rxByte != HLIN_node[ch].txByte)
+    if (self->rxByte != self->txByte)
     {
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
+        self->state = HLIN_STATE_IDLE;
     }
-    else if (HLIN_node[ch].state == HLIN_STATE_TX_SYNC)
+    else if (self->state == HLIN_STATE_TX_SYNC)
     {
-        HLIN_vSendAndListen(ch, HLIN_STATE_TX_PID, HLIN_node[ch].pid);
+        HLIN_vSendAndListen(self, HLIN_STATE_TX_PID, self->pid);
     }
-    else if (HLIN_node[ch].state == HLIN_STATE_TX_PID)
+    else if (self->state == HLIN_STATE_TX_PID)
     {
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
+        self->state = HLIN_STATE_IDLE;
     }
     else
     {
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
+        self->state = HLIN_STATE_IDLE;
     }
 }
 
-static void HLIN_vSendAndListen(UART_CH_t ch, HLIN_state_t next, uint8_t byte)
+static void HLIN_vSendAndListen(HLIN_inst_t *self, HLIN_state_t next, uint8_t byte)
 {
-    HLIN_node[ch].txByte = byte;
-    HLIN_node[ch].state  = next;
+    self->txByte = byte;
+    self->state  = next;
 
-    if (UART_enuRecvBufAsyncCh(ch, &HLIN_node[ch].rxByte, 1U, HLIN_vByteDone, (uint32_t)ch) !=
-        UART_OK)
+    if (UART_enuRecvBufAsyncCh(self->cfg.uartCfg.channel, &self->rxByte, 1U, HLIN_vByteDone,
+                               (uint32_t)self) != UART_OK)
     {
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
+        self->state = HLIN_STATE_IDLE;
     }
-    else if (UART_enuSendByteCh(ch, byte) != UART_OK)
+    else if (UART_enuSendByteCh(self->cfg.uartCfg.channel, byte) != UART_OK)
     {
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
+        self->state = HLIN_STATE_IDLE;
     }
     else
     {
@@ -149,31 +130,41 @@ static void HLIN_vSendAndListen(UART_CH_t ch, HLIN_state_t next, uint8_t byte)
 
 static void HLIN_vBreakDone(UART_errCode_t status, uint32_t context)
 {
-    UART_CH_t ch = (UART_CH_t)context;
+    HLIN_inst_t *self = (HLIN_inst_t *)context;
     (void)status;
-    if (HLIN_node[ch].state == HLIN_STATE_TX_BREAK)
+    if (self->state == HLIN_STATE_TX_BREAK)
     {
-        HLIN_vSendAndListen(ch, HLIN_STATE_TX_SYNC, HLIN_SYNC_BYTE);
+        HLIN_vSendAndListen(self, HLIN_STATE_TX_SYNC, HLIN_SYNC_BYTE);
     }
 }
 
-HLIN_errCode_t HLIN_enuInitCh(UART_CH_t ch)
+HLIN_errCode_t HLIN_enuCreateInst(const HLIN_nodeCfg_t *cfg, HLIN_inst_t *self)
 {
     HLIN_errCode_t error = HLIN_OK;
-    if ((uint32_t)ch >= (uint32_t)UART_CH_COUNT)
+    if ((cfg == NULL) || (self == NULL))
     {
-        error = HLIN_INVALID_CH;
+        error = HLIN_NULLPTR;
     }
-    else if (UART_enuLinEnableCh(ch) != UART_OK)
+    else
     {
-        error = HLIN_UART_ERROR;
+        self->cfg    = *cfg;
+        self->state  = HLIN_STATE_IDLE;
+        UART_CH_t ch = self->cfg.uartCfg.channel;
+        if (UART_enuInitCh(&self->cfg.uartCfg) != UART_OK)
+        {
+            error = HLIN_UART_ERROR;
+        }
+        else if (UART_enuLinEnableCh(ch) != UART_OK)
+        {
+            error = HLIN_UART_ERROR;
+        }
+        else if (UART_enuSetBreakCbfCh(ch, HLIN_vBreakDone, (uint32_t)self) != UART_OK)
+        {
+            error = HLIN_UART_ERROR;
+        }
+        else
+        {
+        }
     }
-    else if (UART_enuSetBreakCbfCh(ch, HLIN_vBreakDone, (uint32_t)ch) != UART_OK)
-    {
-        error = HLIN_UART_ERROR;
-    }else{
-        HLIN_node[ch].state = HLIN_STATE_IDLE;
-    }
-
     return error;
 }

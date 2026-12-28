@@ -4,6 +4,53 @@
 #include <stdint.h>
 #include <uart.h>
 
+typedef enum
+{
+    HLIN_DIR_PUBLISH = 0,
+    HLIN_DIR_SUBSCRIBE,
+    HLIN_DIR_COUNT
+} HLIN_dir_t;
+
+typedef enum
+{
+    HLIN_CHECKSUM_CLASSIC = 0,
+    HLIN_CHECKSUM_ENHANCED,
+    HLIN_CHECKSUM_COUNT
+} HLIN_checksum_t;
+
+typedef struct
+{
+    uint8_t         id;
+    HLIN_dir_t      dir;
+    uint8_t         len;
+    HLIN_checksum_t checksum;
+    uint8_t        *data;
+} HLIN_frameCfg_t;
+
+typedef struct
+{
+    UART_cfg_t             uartCfg;
+    const HLIN_frameCfg_t *frames;
+    uint8_t                frameCount;
+} HLIN_nodeCfg_t;
+
+typedef enum
+{
+    HLIN_STATE_IDLE = 0,
+    HLIN_STATE_TX_BREAK,
+    HLIN_STATE_TX_SYNC,
+    HLIN_STATE_TX_PID
+} HLIN_state_t;
+
+typedef struct
+{
+    volatile HLIN_state_t state;
+    uint8_t               pid;
+    uint8_t               txByte;
+    uint8_t               rxByte;
+    HLIN_nodeCfg_t        cfg;
+} HLIN_inst_t;
+
 #define HLIN_ID_COUNT  (64U)
 #define HLIN_DATA_MAX  (8U)
 #define HLIN_BYTE_MAX  (0xFFU)
@@ -23,5 +70,6 @@ typedef enum
 HLIN_errCode_t HLIN_enuGetPid(uint8_t id, uint8_t *pid);
 HLIN_errCode_t HLIN_enuCalcChecksum(uint8_t start, const uint8_t *data, uint8_t len,
                                     uint8_t *checksum);
-HLIN_errCode_t HLIN_enuSendHeader(UART_CH_t ch, uint8_t id);
+HLIN_errCode_t HLIN_enuSendHeader(HLIN_inst_t *self, uint8_t id);
+HLIN_errCode_t HLIN_enuCreateInst(const HLIN_nodeCfg_t *cfg, HLIN_inst_t *self);
 #endif /* HLIN_H */

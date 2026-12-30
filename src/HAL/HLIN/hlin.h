@@ -9,6 +9,7 @@
 #define HLIN_BYTE_MAX  (0xFFU)
 #define HLIN_SYNC_BYTE (0x55U)
 #define HLIN_NOT_MINE  (0xFFU)
+#define HLIN_ID_MASK   (0x3FU)
 
 typedef enum
 {

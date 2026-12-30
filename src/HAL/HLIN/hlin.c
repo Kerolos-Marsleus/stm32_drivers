@@ -10,6 +10,7 @@ static const uint8_t HLIN_pidTable[HLIN_ID_COUNT] = {
 };
 
 static void HLIN_vSendAndListen(HLIN_inst_t *self, HLIN_state_t next, uint8_t byte);
+static void HLIN_vStartResponse(HLIN_inst_t *self);
 
 HLIN_errCode_t HLIN_enuGetPid(uint8_t id, uint8_t *pid)
 {
@@ -101,7 +102,7 @@ static void HLIN_vByteDone(UART_errCode_t status, uint32_t context)
     }
     else if (self->state == HLIN_STATE_TX_PID)
     {
-        self->state = HLIN_STATE_IDLE;
+        HLIN_vStartResponse(self);
     }
     else
     {
@@ -125,6 +126,27 @@ static void HLIN_vSendAndListen(HLIN_inst_t *self, HLIN_state_t next, uint8_t by
     }
     else
     {
+    }
+}
+
+static void HLIN_vStartResponse(HLIN_inst_t *self)
+{
+    uint8_t id  = self->pid & HLIN_ID_MASK;
+    uint8_t row = self->frameIndex[id];
+
+    if (row == HLIN_NOT_MINE)
+    {
+        self->state = HLIN_STATE_IDLE;
+    }
+    else if (self->cfg.frames[row].dir == HLIN_DIR_PUBLISH)
+    {
+        /* send the data here*/
+        self->state = HLIN_STATE_IDLE;
+    }
+    else
+    {
+        /* recieve the data*/
+        self->state = HLIN_STATE_IDLE;
     }
 }
 

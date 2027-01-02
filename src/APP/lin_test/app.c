@@ -4,21 +4,22 @@
 #include "rcc.h"
 #include "uart.h"
 #include <stddef.h>
+#include <string.h>
 
 #define APP_SHORT_DELAY (20000U)
 #define APP_LONG_DELAY  (1000000U)
 #define APP_FRAME_ID    (0x07U)
-#define APP_FRAME_PID   (0x47U)
-#define APP_HEADER_LEN  (2U)
+#define APP_FRAME_LEN   (5U)
 
 static HLIN_inst_t APP_master;
 
 static volatile uint8_t APP_headerDone;
-static uint8_t          APP_rx[APP_HEADER_LEN];
+static uint8_t          APP_rx[APP_FRAME_LEN];
+static const uint8_t    APP_expected[APP_FRAME_LEN] = {0x55U, 0x47U, 0x11U, 0x22U, 0x85U};
 
-static const uint8_t APP_ok[]   = "HEADER OK\r\n";
-static const uint8_t APP_bad[]  = "HEADER WRONG\r\n";
-static const uint8_t APP_none[] = "NO HEADER\r\n";
+static const uint8_t APP_ok[]   = "FRAME OK\r\n";
+static const uint8_t APP_bad[]  = "FRAME WRONG\r\n";
+static const uint8_t APP_none[] = "NO FRAME\r\n";
 static const uint8_t APP_busy[] = "HLIN BUSY\r\n";
 
 static void APP_vDelay(uint32_t loops)
@@ -44,7 +45,7 @@ static void APP_vBreakDone(UART_errCode_t status, uint32_t context)
 {
     (void)status;
     (void)context;
-    (void)UART_enuRecvBufAsyncCh(UART_CH_2, APP_rx, APP_HEADER_LEN, APP_vHeaderDone, 0U);
+    (void)UART_enuRecvBufAsyncCh(UART_CH_2, APP_rx, APP_FRAME_LEN, APP_vHeaderDone, 0U);
 }
 
 void APP_vInit(void)
@@ -101,7 +102,7 @@ void APP_vRun(void)
     {
         APP_vPrint(APP_none, sizeof(APP_none) - 1U);
     }
-    else if ((APP_rx[0] == HLIN_SYNC_BYTE) && (APP_rx[1] == APP_FRAME_PID))
+    else if (memcmp(APP_rx, APP_expected, sizeof(APP_expected)) == 0U)
     {
         APP_vPrint(APP_ok, sizeof(APP_ok) - 1U);
     }

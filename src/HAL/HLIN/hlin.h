@@ -46,7 +46,8 @@ typedef enum
     HLIN_STATE_IDLE = 0,
     HLIN_STATE_TX_BREAK,
     HLIN_STATE_TX_SYNC,
-    HLIN_STATE_TX_PID
+    HLIN_STATE_TX_PID,
+    HLIN_STATE_TX_DATA
 } HLIN_state_t;
 
 typedef struct
@@ -57,6 +58,9 @@ typedef struct
     uint8_t               rxByte;
     HLIN_nodeCfg_t        cfg;
     uint8_t               frameIndex[HLIN_ID_COUNT];
+    uint8_t               buf[HLIN_DATA_MAX + 1U];
+    uint8_t               len;
+    uint8_t               idx;
 } HLIN_inst_t;
 
 typedef enum
